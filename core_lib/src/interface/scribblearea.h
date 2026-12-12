@@ -246,6 +246,7 @@ private:
     void touchStartGesture();
     void touchUpdateGesture();
     void touchFinishGesture();
+    void touchTriggerUndoRedo(bool undo);
     void touchFlushPendingStroke();
     void touchReset();
     void touchSendMouse(QEvent::Type type, const QPointF& localPos);

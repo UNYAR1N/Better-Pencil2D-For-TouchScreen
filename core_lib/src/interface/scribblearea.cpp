@@ -23,6 +23,9 @@ GNU General Public License for more details.
 #include <QMessageBox>
 #include <QPixmapCache>
 #include <QTimer>
+#include <QAction>
+#include <QKeySequence>
+#include <QMetaMethod>
 #include <QTouchEvent>
 #include <QMouseEvent>
 
@@ -1961,10 +1964,42 @@ void ScribbleArea::touchFinishGesture()
 
     if (mGestureMaxFingers == 2)
     {
-        emit touchUndoRequested();
+        touchTriggerUndoRedo(true);
     }
     else if (mGestureMaxFingers == 3)
     {
-        emit touchRedoRequested();
+        touchTriggerUndoRedo(false);
     }
+}
+
+void ScribbleArea::touchTriggerUndoRedo(bool undo)
+{
+    // If the main window listens to our signal, let it do the work ...
+    const bool connected = undo ? isSignalConnected(QMetaMethod::fromSignal(&ScribbleArea::touchUndoRequested))
+                                : isSignalConnected(QMetaMethod::fromSignal(&ScribbleArea::touchRedoRequested));
+    if (connected)
+    {
+        if (undo) emit touchUndoRequested(); else emit touchRedoRequested();
+        return;
+    }
+
+    // ... otherwise find the Undo / Redo action of the window and trigger it, exactly as
+    // if the person had pressed the toolbar button or the keyboard shortcut.
+    QWidget* win = window();
+    if (!win) return;
+
+    const QList<QKeySequence> keys = QKeySequence::keyBindings(undo ? QKeySequence::Undo : QKeySequence::Redo);
+    const QString word = undo ? QStringLiteral("Undo") : QStringLiteral("Redo");
+    QAction* byShortcut = nullptr;
+    QAction* byText = nullptr;
+    const QList<QAction*> actions = win->findChildren<QAction*>();
+    for (QAction* a : actions)
+    {
+        if (!byShortcut && !a->shortcut().isEmpty() && keys.contains(a->shortcut())) byShortcut = a;
+        QString text = a->text();
+        text.remove(QLatin1Char('&'));
+        if (text.startsWith(word) && (!byText || (a->isEnabled() && !byText->isEnabled()))) byText = a;
+    }
+    QAction* action = byShortcut ? byShortcut : byText;
+    if (action && action->isEnabled()) action->trigger();
 }
