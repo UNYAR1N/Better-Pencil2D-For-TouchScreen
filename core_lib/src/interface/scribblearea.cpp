@@ -18,6 +18,7 @@ GNU General Public License for more details.
 #include "scribblearea.h"
 
 #include <cmath>
+#include <algorithm>
 #include <QGuiApplication>
 #include <QMessageBox>
 #include <QPixmapCache>
@@ -50,28 +51,41 @@ GNU General Public License for more details.
 #include "overlaymanager.h"
 
 namespace {
-// How long a single finger waits before it starts drawing, so that a second
-// finger landing a moment later makes a gesture instead of a stray dot.
-constexpr int TOUCH_DRAW_DELAY_MS = 60;
-// A two/three finger touch counts as a "tap" if it is shorter and smaller than this.
-constexpr int TOUCH_TAP_MAX_MS = 350;
-constexpr qreal TOUCH_TAP_MAX_TRAVEL = 20.0;   // pixels
+// A single finger that stays still waits this long before it starts drawing, so that a
+// second finger landing a moment later makes a gesture instead of a stray dot.
+// A finger that moves more than TOUCH_DRAW_MOVE_PX starts drawing immediately.
+constexpr int TOUCH_DRAW_DELAY_MS = 120;
+constexpr qreal TOUCH_DRAW_MOVE_PX = 10.0;
+// A multi finger touch is a "tap" if it is shorter than this and never left the dead zone.
+constexpr int TOUCH_TAP_MAX_MS = 450;
+// Dead zones: small movements are ignored so a tap or resting fingers don't move the view.
+constexpr qreal TOUCH_PAN_DEADZONE_PX = 12.0;
+constexpr qreal TOUCH_ZOOM_DEADZONE_PX = 14.0;    // change of finger distance before zoom starts
+constexpr qreal TOUCH_ROTATE_DEADZONE_DEG = 10.0; // twist before rotation starts
 // Horizontal distance of a three finger swipe that moves one frame.
 constexpr qreal TOUCH_FRAME_STEP_PX = 60.0;
+// Contacts bigger than this (palm) are ignored. Only used when the screen reports a size.
+constexpr qreal TOUCH_PALM_SIZE_MM = 22.0;
 // Synthesized mouse events caused by the touchscreen are ignored this long after the last touch.
 constexpr int TOUCH_MOUSE_GUARD_MS = 500;
 
-struct TouchPt { int id; QPointF pos; bool released; };
+struct TouchPt { int id; QPointF pos; bool released; qreal sizePx; };
 
 QVector<TouchPt> touchPointsOf(const QTouchEvent* e)
 {
     QVector<TouchPt> out;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     for (const auto& p : e->points())
-        out.append({ p.id(), p.position(), p.state() == QEventPoint::Released });
+    {
+        const QSizeF d = p.ellipseDiameters();
+        out.append({ p.id(), p.position(), p.state() == QEventPoint::Released, qMax(d.width(), d.height()) });
+    }
 #else
     for (const auto& p : e->touchPoints())
-        out.append({ p.id(), p.pos(), p.state() == Qt::TouchPointReleased });
+    {
+        const QRectF r = p.rect();
+        out.append({ p.id(), p.pos(), p.state() == Qt::TouchPointReleased, qMax(r.width(), r.height()) });
+    }
 #endif
     return out;
 }
@@ -1628,10 +1642,16 @@ void ScribbleArea::touchReset()
     mTouchDrawTimer->stop();
     mTouchBuffer.clear();
     mTouchPoints.clear();
+    mTouchPalmIds.clear();
     mTouchDrawId = -1;
     mGestureFingers = 0;
     mGestureMaxFingers = 0;
     mGestureTravel = 0;
+    mGestureSpreadAccum = 0;
+    mGestureAngleAccum = 0;
+    mGestureCommitted = false;
+    mGestureZoomOn = false;
+    mGestureRotateOn = false;
     mGestureFrameAccum = 0;
     mTouchMode = TouchMode::Idle;
 }
@@ -1663,21 +1683,53 @@ bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
         return true;
     }
 
+    // Pen is being used (or was just used): the hand resting on the screen must not do anything.
+    if (mTabletInUse || (mMouseFilterTimer && mMouseFilterTimer->isActive()))
+    {
+        if (mTouchMode == TouchMode::Drawing) touchSendMouse(QEvent::MouseButtonRelease, mTouchLastDrawPos);
+        mTouchPoints.clear();
+        for (const TouchPt& p : touchPointsOf(event)) if (!p.released) mTouchPoints.insert(p.id, p.pos);
+        mTouchDrawTimer->stop();
+        mTouchBuffer.clear();
+        mTouchMode = mTouchPoints.isEmpty() ? TouchMode::Idle : TouchMode::WaitRelease;
+        return true;
+    }
+
     // Update the list of fingers that are down
     const QVector<TouchPt> pts = touchPointsOf(event);
+    const qreal palmPx = TOUCH_PALM_SIZE_MM / 25.4 * logicalDpiX() * devicePixelRatioF();
     bool newFinger = false;
     for (const TouchPt& p : pts)
     {
-        if (p.released) { mTouchPoints.remove(p.id); }
-        else
+        if (p.released)
         {
-            if (!mTouchPoints.contains(p.id)) newFinger = true;
-            mTouchPoints.insert(p.id, p.pos);
+            mTouchPoints.remove(p.id);
+            mTouchPalmIds.removeAll(p.id);
+            continue;
         }
+        if (mTouchPalmIds.contains(p.id)) continue;
+        if (p.sizePx > palmPx) // palm-sized contact: ignore it for as long as it stays down
+        {
+            mTouchPalmIds.append(p.id);
+            mTouchPoints.remove(p.id);
+            continue;
+        }
+        if (!mTouchPoints.contains(p.id)) newFinger = true;
+        mTouchPoints.insert(p.id, p.pos);
     }
     const int n = mTouchPoints.size();
 
-    if (n == 0 && mTouchMode == TouchMode::Idle) return true;
+    if (n == 0 && mTouchMode == TouchMode::Idle) { mTouchPalmIds.clear(); return true; }
+
+    // Four or more fingers is a hand resting on the screen: do nothing at all.
+    if (n >= 4 && mTouchMode != TouchMode::WaitRelease)
+    {
+        mTouchDrawTimer->stop();
+        mTouchBuffer.clear();
+        if (mTouchMode == TouchMode::Drawing) touchSendMouse(QEvent::MouseButtonRelease, mTouchLastDrawPos);
+        mTouchMode = TouchMode::WaitRelease;
+        return true;
+    }
 
     switch (mTouchMode)
     {
@@ -1707,7 +1759,14 @@ bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
         }
         else if (n == 1)
         {
-            mTouchBuffer.append(mTouchPoints.value(mTouchDrawId, mTouchBuffer.last()));
+            const QPointF now = mTouchPoints.value(mTouchDrawId, mTouchBuffer.last());
+            mTouchBuffer.append(now);
+            if (QLineF(mTouchBuffer.first(), now).length() > TOUCH_DRAW_MOVE_PX)
+            {
+                // clearly a deliberate stroke: start right away
+                mTouchDrawTimer->stop();
+                touchFlushPendingStroke();
+            }
         }
         else // finger lifted before the delay ran out: a quick tap/dot
         {
@@ -1743,8 +1802,8 @@ bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
         if (newFinger || n != mGestureFingers) // finger count changed: start a new baseline
         {
             mGestureMaxFingers = qMax(mGestureMaxFingers, n);
-            if (n >= 2) { mGestureFingers = 0; touchUpdateGesture(); }
-            else mGestureFingers = 0;
+            mGestureFingers = 0;
+            if (n >= 2) touchUpdateGesture();
         }
         else
         {
@@ -1764,23 +1823,46 @@ bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
     return true;
 }
 
-static void touchCentroidAndSpread(const QHash<int, QPointF>& pts, QPointF* centroid, qreal* spread)
+namespace {
+// centroid, average distance from the centroid, and (for two fingers) the angle of the line between them
+void touchMeasure(const QHash<int, QPointF>& pts, QPointF* centroid, qreal* spread, qreal* angleDeg)
 {
     QPointF sum;
     for (const QPointF& p : pts) sum += p;
     *centroid = sum / qMax(1, pts.size());
 
-    // average distance of the fingers from the centroid (= half the pinch distance for two fingers)
     qreal s = 0;
     for (const QPointF& p : pts) s += QLineF(*centroid, p).length();
     *spread = s / qMax(1, pts.size());
+
+    *angleDeg = 0;
+    if (pts.size() == 2)
+    {
+        QList<int> ids = pts.keys();
+        std::sort(ids.begin(), ids.end());
+        const QPointF d = pts.value(ids.at(1)) - pts.value(ids.at(0));
+        *angleDeg = std::atan2(d.y(), d.x()) * 180.0 / 3.14159265358979323846;
+    }
 }
+
+qreal wrapDegrees(qreal a)
+{
+    while (a > 180.0) a -= 360.0;
+    while (a < -180.0) a += 360.0;
+    return a;
+}
+} // namespace
 
 void ScribbleArea::touchStartGesture()
 {
     mTouchMode = TouchMode::Gesture;
     mGestureFingers = 0;
     mGestureTravel = 0;
+    mGestureSpreadAccum = 0;
+    mGestureAngleAccum = 0;
+    mGestureCommitted = false;
+    mGestureZoomOn = false;
+    mGestureRotateOn = false;
     mGestureFrameAccum = 0;
     mGestureMaxFingers = mTouchPoints.size();
     touchUpdateGesture(); // sets the baseline
@@ -1792,8 +1874,8 @@ void ScribbleArea::touchUpdateGesture()
     if (n < 2) { mGestureFingers = 0; return; }
 
     QPointF centroid;
-    qreal spread = 0;
-    touchCentroidAndSpread(mTouchPoints, &centroid, &spread);
+    qreal spread = 0, angle = 0;
+    touchMeasure(mTouchPoints, &centroid, &spread, &angle);
 
     if (mGestureFingers != n)
     {
@@ -1801,28 +1883,57 @@ void ScribbleArea::touchUpdateGesture()
         mGestureFingers = n;
         mGesturePrevCentroid = centroid;
         mGesturePrevSpread = spread;
+        mGesturePrevAngle = angle;
         return;
     }
 
     const QPointF delta = centroid - mGesturePrevCentroid;
     const qreal spreadChange = spread - mGesturePrevSpread;
-    mGestureTravel += std::hypot(delta.x(), delta.y()) + std::abs(spreadChange) * 2.0;
+    const qreal angleChange = (n == 2) ? wrapDegrees(angle - mGesturePrevAngle) : 0.0;
+
+    mGestureTravel += std::hypot(delta.x(), delta.y());
+    mGestureSpreadAccum += spreadChange * 2.0;    // distance between two fingers
+    mGestureAngleAccum += angleChange;
+
+    // Decide what the fingers are doing; each part only starts after its own dead zone.
+    const bool wasCommitted = mGestureCommitted; // (kept for readability)
+    if (n == 2)
+    {
+        if (!mGestureZoomOn && std::abs(mGestureSpreadAccum) > TOUCH_ZOOM_DEADZONE_PX) mGestureZoomOn = true;
+        if (!mGestureRotateOn && std::abs(mGestureAngleAccum) > TOUCH_ROTATE_DEADZONE_DEG) mGestureRotateOn = true;
+    }
+    if (mGestureTravel > TOUCH_PAN_DEADZONE_PX || mGestureZoomOn || mGestureRotateOn) mGestureCommitted = true;
+
+    (void)wasCommitted;
+    if (!mGestureCommitted)
+    {
+        // still inside the dead zone: do not move the view yet
+        mGesturePrevCentroid = centroid;
+        mGesturePrevSpread = spread;
+        mGesturePrevAngle = angle;
+        return;
+    }
 
     if (n == 2)
     {
-        // Zoom and pan together: the canvas point that was under the previous
-        // centre of the fingers must end up under the new centre.
+        // The canvas point that was under the previous centre of the fingers must end up
+        // under the new centre, after zooming and rotating around it.
         ViewManager* view = mEditor->view();
         const QPointF anchor = view->mapScreenToCanvas(mGesturePrevCentroid);
 
-        if (mGesturePrevSpread > 1.0 && spread > 1.0)
+        if (mGestureZoomOn && mGesturePrevSpread > 1.0 && spread > 1.0)
         {
-            view->scaleAtOffset(view->scaling() * (spread / mGesturePrevSpread), anchor);
+            view->scale(view->scaling() * (spread / mGesturePrevSpread));
+        }
+        if (mGestureRotateOn)
+        {
+            const bool mirrored = view->isFlipHorizontal() != view->isFlipVertical();
+            view->rotateRelative(static_cast<float>(mirrored ? -angleChange : angleChange));
         }
         const QPointF nowUnderFingers = view->mapScreenToCanvas(centroid);
         view->translate(view->translation() + (nowUnderFingers - anchor));
     }
-    else if (n >= 3)
+    else if (n == 3)
     {
         // three fingers: swipe left/right to go to the previous/next frame
         mGestureFrameAccum += delta.x();
@@ -1840,12 +1951,12 @@ void ScribbleArea::touchUpdateGesture()
 
     mGesturePrevCentroid = centroid;
     mGesturePrevSpread = spread;
+    mGesturePrevAngle = angle;
 }
 
 void ScribbleArea::touchFinishGesture()
 {
-    const bool isTap = mTouchSequenceTimer.elapsed() <= TOUCH_TAP_MAX_MS &&
-                       mGestureTravel <= TOUCH_TAP_MAX_TRAVEL;
+    const bool isTap = !mGestureCommitted && mTouchSequenceTimer.elapsed() <= TOUCH_TAP_MAX_MS;
     if (!isTap || isPointerInUse()) return;
 
     if (mGestureMaxFingers == 2)

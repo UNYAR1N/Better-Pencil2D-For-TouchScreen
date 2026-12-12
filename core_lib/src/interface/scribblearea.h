@@ -234,10 +234,12 @@ private:
     */
     void tabletReleaseEventFired();
     // ---- Touch screen gestures -------------------------------------------
-    // One finger  : draws (same as a mouse), after a very short delay so that a
-    //               second finger can still turn it into a gesture.
-    // Two fingers : pinch = zoom, drag = pan, quick tap = undo.
+    // One finger   : draws (same as a mouse). It waits a very short moment so a
+    //                second finger can still turn it into a gesture.
+    // Two fingers  : pinch = zoom, drag = pan, twist = rotate, quick tap = undo.
     // Three fingers: quick tap = redo, horizontal swipe = previous/next frame.
+    // Four or more fingers, big palm-sized contacts and touches while the pen is
+    // in use are ignored. Small finger movements are ignored (dead zone).
     enum class TouchMode { Idle, PendingDraw, Drawing, Gesture, WaitRelease };
 
     bool handleTouchEvent(QTouchEvent* event);
@@ -251,6 +253,7 @@ private:
 
     TouchMode mTouchMode = TouchMode::Idle;
     QHash<int, QPointF> mTouchPoints;       // fingers currently on the screen (id -> pos)
+    QVector<int> mTouchPalmIds;             // contacts rejected as palm
     QVector<QPointF> mTouchBuffer;          // stroke points held back while waiting for a 2nd finger
     int mTouchDrawId = -1;                  // id of the finger that is drawing
     QPointF mTouchLastDrawPos;
@@ -262,9 +265,14 @@ private:
     int mGestureMaxFingers = 0;
     QPointF mGesturePrevCentroid;
     qreal mGesturePrevSpread = 0;
-    qreal mGestureTravel = 0;               // total movement, used to tell a tap from a drag
+    qreal mGesturePrevAngle = 0;
+    qreal mGestureTravel = 0;               // centroid movement since the gesture started
+    qreal mGestureSpreadAccum = 0;          // total pinch change (px)
+    qreal mGestureAngleAccum = 0;           // total twist (degrees)
+    bool mGestureCommitted = false;         // moved past the dead zone: it is a real gesture, not a tap
+    bool mGestureZoomOn = false;
+    bool mGestureRotateOn = false;
     qreal mGestureFrameAccum = 0;           // horizontal travel not yet converted to frame steps
-
 
     bool mMouseInUse = false;
     bool mTabletInUse = false;
