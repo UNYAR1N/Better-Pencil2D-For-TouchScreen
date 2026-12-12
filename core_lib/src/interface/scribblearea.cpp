@@ -22,6 +22,8 @@ GNU General Public License for more details.
 #include <QMessageBox>
 #include <QPixmapCache>
 #include <QTimer>
+#include <QTouchEvent>
+#include <QMouseEvent>
 
 #include "basetool.h"
 #include "transformtool.h"
@@ -46,6 +48,34 @@ GNU General Public License for more details.
 #include "viewmanager.h"
 #include "selectionmanager.h"
 #include "overlaymanager.h"
+
+namespace {
+// How long a single finger waits before it starts drawing, so that a second
+// finger landing a moment later makes a gesture instead of a stray dot.
+constexpr int TOUCH_DRAW_DELAY_MS = 60;
+// A two/three finger touch counts as a "tap" if it is shorter and smaller than this.
+constexpr int TOUCH_TAP_MAX_MS = 350;
+constexpr qreal TOUCH_TAP_MAX_TRAVEL = 20.0;   // pixels
+// Horizontal distance of a three finger swipe that moves one frame.
+constexpr qreal TOUCH_FRAME_STEP_PX = 60.0;
+// Synthesized mouse events caused by the touchscreen are ignored this long after the last touch.
+constexpr int TOUCH_MOUSE_GUARD_MS = 500;
+
+struct TouchPt { int id; QPointF pos; bool released; };
+
+QVector<TouchPt> touchPointsOf(const QTouchEvent* e)
+{
+    QVector<TouchPt> out;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    for (const auto& p : e->points())
+        out.append({ p.id(), p.position(), p.state() == QEventPoint::Released });
+#else
+    for (const auto& p : e->touchPoints())
+        out.append({ p.id(), p.pos(), p.state() == Qt::TouchPointReleased });
+#endif
+    return out;
+}
+} // namespace
 
 ScribbleArea::ScribbleArea(QWidget* parent) : QWidget(parent),
     mCanvasPainter(mCanvas),
@@ -93,6 +123,11 @@ bool ScribbleArea::init()
     mDeltaFactor = mEditor->preference()->isOn(SETTING::INVERT_SCROLL_ZOOM_DIRECTION) ? -1 : 1;
 
     setMouseTracking(true); // reacts to mouse move events, even if the button is not pressed
+    setAttribute(Qt::WA_AcceptTouchEvents); // multi-finger gestures, see handleTouchEvent()
+    mTouchDrawTimer = new QTimer(this);
+    mTouchDrawTimer->setSingleShot(true);
+    mTouchDrawTimer->setInterval(TOUCH_DRAW_DELAY_MS);
+    connect(mTouchDrawTimer, &QTimer::timeout, this, &ScribbleArea::touchFlushPendingStroke);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 9, 0)
     setTabletTracking(true); // tablet tracking first added in 5.9
 #endif
@@ -368,6 +403,19 @@ void ScribbleArea::onObjectLoaded()
 bool ScribbleArea::event(QEvent *event)
 {
     bool processed = false;
+    switch (event->type())
+    {
+    case QEvent::TouchBegin:
+    case QEvent::TouchUpdate:
+    case QEvent::TouchEnd:
+    case QEvent::TouchCancel:
+        handleTouchEvent(static_cast<QTouchEvent*>(event));
+        event->accept();
+        return true;
+    default:
+        break;
+    }
+
     if (event->type() == QEvent::WindowDeactivate)
     {
         editor()->tools()->clearTemporaryTool();
@@ -715,6 +763,8 @@ void ScribbleArea::tabletReleaseEventFired()
 
 void ScribbleArea::mousePressEvent(QMouseEvent* e)
 {
+    if (shouldIgnoreTouchMouse(e)) { e->ignore(); return; }
+
     if (mTabletInUse || (mMouseFilterTimer->isActive() && mTabletReleaseMillisAgo < MOUSE_FILTER_THRESHOLD))
     {
         e->ignore();
@@ -728,6 +778,8 @@ void ScribbleArea::mousePressEvent(QMouseEvent* e)
 
 void ScribbleArea::mouseMoveEvent(QMouseEvent* e)
 {
+    if (shouldIgnoreTouchMouse(e)) { e->ignore(); return; }
+
     if (mTabletInUse || (mMouseFilterTimer->isActive() && mTabletReleaseMillisAgo < MOUSE_FILTER_THRESHOLD)) { e->ignore(); return; }
 
     PointerEvent event(e, mEditor->view()->mapScreenToCanvas(e->localPos()));
@@ -736,6 +788,8 @@ void ScribbleArea::mouseMoveEvent(QMouseEvent* e)
 
 void ScribbleArea::mouseReleaseEvent(QMouseEvent* e)
 {
+    if (shouldIgnoreTouchMouse(e)) { e->ignore(); return; }
+
     if (mTabletInUse || (mMouseFilterTimer->isActive() && mTabletReleaseMillisAgo < MOUSE_FILTER_THRESHOLD)) { e->ignore(); return; }
 
     PointerEvent event(e, mEditor->view()->mapScreenToCanvas(e->localPos()));
@@ -745,6 +799,8 @@ void ScribbleArea::mouseReleaseEvent(QMouseEvent* e)
 
 void ScribbleArea::mouseDoubleClickEvent(QMouseEvent* e)
 {
+    if (shouldIgnoreTouchMouse(e)) { e->ignore(); return; }
+
     if (mTabletInUse) { e->ignore(); return; }
 
     PointerEvent event(e, mEditor->view()->mapScreenToCanvas(e->localPos()));
@@ -1531,4 +1587,273 @@ void ScribbleArea::paletteColorChanged(QColor color)
     }
 
     invalidateAllCache();
+}
+
+/************************************************************************************/
+// touch screen gestures
+
+bool ScribbleArea::shouldIgnoreTouchMouse(const QMouseEvent* e) const
+{
+    // Our own synthesized events (one finger drawing) always pass.
+    if (e->source() == Qt::MouseEventSynthesizedByApplication) return false;
+    // Real mouse: always pass.
+    if (e->source() == Qt::MouseEventNotSynthesized) return false;
+    // The system/Qt made this mouse event out of a touch. We already handle touch ourselves.
+    return mTouchMode != TouchMode::Idle ||
+           (mTouchHasActivity && mTouchLastActivity.elapsed() < TOUCH_MOUSE_GUARD_MS);
+}
+
+void ScribbleArea::touchSendMouse(QEvent::Type type, const QPointF& localPos)
+{
+    const QPointF globalPos = mapToGlobal(localPos.toPoint());
+    const Qt::MouseButton button = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
+    const Qt::MouseButtons buttons = (type == QEvent::MouseButtonRelease) ? Qt::NoButton : Qt::LeftButton;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    QMouseEvent me(type, localPos, localPos, globalPos, button, buttons, Qt::NoModifier);
+#else
+    QMouseEvent me(type, localPos, localPos, globalPos, button, buttons, Qt::NoModifier,
+                   Qt::MouseEventSynthesizedByApplication);
+#endif
+    switch (type)
+    {
+    case QEvent::MouseButtonPress:   mousePressEvent(&me); break;
+    case QEvent::MouseMove:          mouseMoveEvent(&me); break;
+    case QEvent::MouseButtonRelease: mouseReleaseEvent(&me); break;
+    default: break;
+    }
+}
+
+void ScribbleArea::touchReset()
+{
+    mTouchDrawTimer->stop();
+    mTouchBuffer.clear();
+    mTouchPoints.clear();
+    mTouchDrawId = -1;
+    mGestureFingers = 0;
+    mGestureMaxFingers = 0;
+    mGestureTravel = 0;
+    mGestureFrameAccum = 0;
+    mTouchMode = TouchMode::Idle;
+}
+
+void ScribbleArea::touchFlushPendingStroke()
+{
+    if (mTouchMode != TouchMode::PendingDraw || mTouchBuffer.isEmpty()) return;
+
+    mTouchMode = TouchMode::Drawing;
+    touchSendMouse(QEvent::MouseButtonPress, mTouchBuffer.first());
+    for (int i = 1; i < mTouchBuffer.size(); ++i)
+    {
+        touchSendMouse(QEvent::MouseMove, mTouchBuffer.at(i));
+    }
+    mTouchLastDrawPos = mTouchBuffer.last();
+    mTouchBuffer.clear();
+}
+
+bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
+{
+    const QEvent::Type type = event->type();
+    mTouchHasActivity = true;
+    mTouchLastActivity.restart();
+
+    if (type == QEvent::TouchCancel)
+    {
+        if (mTouchMode == TouchMode::Drawing) touchSendMouse(QEvent::MouseButtonRelease, mTouchLastDrawPos);
+        touchReset();
+        return true;
+    }
+
+    // Update the list of fingers that are down
+    const QVector<TouchPt> pts = touchPointsOf(event);
+    bool newFinger = false;
+    for (const TouchPt& p : pts)
+    {
+        if (p.released) { mTouchPoints.remove(p.id); }
+        else
+        {
+            if (!mTouchPoints.contains(p.id)) newFinger = true;
+            mTouchPoints.insert(p.id, p.pos);
+        }
+    }
+    const int n = mTouchPoints.size();
+
+    if (n == 0 && mTouchMode == TouchMode::Idle) return true;
+
+    switch (mTouchMode)
+    {
+    case TouchMode::Idle:
+        mTouchSequenceTimer.restart();
+        if (n == 1)
+        {
+            mTouchDrawId = mTouchPoints.constBegin().key();
+            mTouchBuffer.clear();
+            mTouchBuffer.append(mTouchPoints.constBegin().value());
+            mTouchMode = TouchMode::PendingDraw;
+            mTouchDrawTimer->start();
+        }
+        else if (n >= 2)
+        {
+            touchStartGesture();
+        }
+        break;
+
+    case TouchMode::PendingDraw:
+        if (n >= 2)
+        {
+            // second finger arrived in time: throw the held-back stroke away
+            mTouchDrawTimer->stop();
+            mTouchBuffer.clear();
+            touchStartGesture();
+        }
+        else if (n == 1)
+        {
+            mTouchBuffer.append(mTouchPoints.value(mTouchDrawId, mTouchBuffer.last()));
+        }
+        else // finger lifted before the delay ran out: a quick tap/dot
+        {
+            mTouchDrawTimer->stop();
+            for (const TouchPt& p : pts) if (p.id == mTouchDrawId) mTouchBuffer.append(p.pos);
+            touchFlushPendingStroke();
+            touchSendMouse(QEvent::MouseButtonRelease, mTouchLastDrawPos);
+            touchReset();
+        }
+        break;
+
+    case TouchMode::Drawing:
+        {
+            // Extra fingers are ignored while a stroke is running (palm / accidental touch).
+            bool drawingFingerUp = false;
+            for (const TouchPt& p : pts)
+            {
+                if (p.id != mTouchDrawId) continue;
+                mTouchLastDrawPos = p.pos;
+                if (p.released) drawingFingerUp = true;
+                else touchSendMouse(QEvent::MouseMove, p.pos);
+            }
+            if (drawingFingerUp)
+            {
+                touchSendMouse(QEvent::MouseButtonRelease, mTouchLastDrawPos);
+                if (n == 0) touchReset();
+                else { mTouchDrawId = -1; mTouchMode = TouchMode::WaitRelease; }
+            }
+        }
+        break;
+
+    case TouchMode::Gesture:
+        if (newFinger || n != mGestureFingers) // finger count changed: start a new baseline
+        {
+            mGestureMaxFingers = qMax(mGestureMaxFingers, n);
+            if (n >= 2) { mGestureFingers = 0; touchUpdateGesture(); }
+            else mGestureFingers = 0;
+        }
+        else
+        {
+            touchUpdateGesture();
+        }
+        if (n == 0)
+        {
+            touchFinishGesture();
+            touchReset();
+        }
+        break;
+
+    case TouchMode::WaitRelease:
+        if (n == 0) touchReset();
+        break;
+    }
+    return true;
+}
+
+static void touchCentroidAndSpread(const QHash<int, QPointF>& pts, QPointF* centroid, qreal* spread)
+{
+    QPointF sum;
+    for (const QPointF& p : pts) sum += p;
+    *centroid = sum / qMax(1, pts.size());
+
+    // average distance of the fingers from the centroid (= half the pinch distance for two fingers)
+    qreal s = 0;
+    for (const QPointF& p : pts) s += QLineF(*centroid, p).length();
+    *spread = s / qMax(1, pts.size());
+}
+
+void ScribbleArea::touchStartGesture()
+{
+    mTouchMode = TouchMode::Gesture;
+    mGestureFingers = 0;
+    mGestureTravel = 0;
+    mGestureFrameAccum = 0;
+    mGestureMaxFingers = mTouchPoints.size();
+    touchUpdateGesture(); // sets the baseline
+}
+
+void ScribbleArea::touchUpdateGesture()
+{
+    const int n = mTouchPoints.size();
+    if (n < 2) { mGestureFingers = 0; return; }
+
+    QPointF centroid;
+    qreal spread = 0;
+    touchCentroidAndSpread(mTouchPoints, &centroid, &spread);
+
+    if (mGestureFingers != n)
+    {
+        // new baseline, nothing is moved on this event
+        mGestureFingers = n;
+        mGesturePrevCentroid = centroid;
+        mGesturePrevSpread = spread;
+        return;
+    }
+
+    const QPointF delta = centroid - mGesturePrevCentroid;
+    const qreal spreadChange = spread - mGesturePrevSpread;
+    mGestureTravel += std::hypot(delta.x(), delta.y()) + std::abs(spreadChange) * 2.0;
+
+    if (n == 2)
+    {
+        // Zoom and pan together: the canvas point that was under the previous
+        // centre of the fingers must end up under the new centre.
+        ViewManager* view = mEditor->view();
+        const QPointF anchor = view->mapScreenToCanvas(mGesturePrevCentroid);
+
+        if (mGesturePrevSpread > 1.0 && spread > 1.0)
+        {
+            view->scaleAtOffset(view->scaling() * (spread / mGesturePrevSpread), anchor);
+        }
+        const QPointF nowUnderFingers = view->mapScreenToCanvas(centroid);
+        view->translate(view->translation() + (nowUnderFingers - anchor));
+    }
+    else if (n >= 3)
+    {
+        // three fingers: swipe left/right to go to the previous/next frame
+        mGestureFrameAccum += delta.x();
+        while (mGestureFrameAccum >= TOUCH_FRAME_STEP_PX)
+        {
+            mGestureFrameAccum -= TOUCH_FRAME_STEP_PX;
+            mEditor->scrubBackward();
+        }
+        while (mGestureFrameAccum <= -TOUCH_FRAME_STEP_PX)
+        {
+            mGestureFrameAccum += TOUCH_FRAME_STEP_PX;
+            mEditor->scrubForward();
+        }
+    }
+
+    mGesturePrevCentroid = centroid;
+    mGesturePrevSpread = spread;
+}
+
+void ScribbleArea::touchFinishGesture()
+{
+    const bool isTap = mTouchSequenceTimer.elapsed() <= TOUCH_TAP_MAX_MS &&
+                       mGestureTravel <= TOUCH_TAP_MAX_TRAVEL;
+    if (!isTap || isPointerInUse()) return;
+
+    if (mGestureMaxFingers == 2)
+    {
+        emit touchUndoRequested();
+    }
+    else if (mGestureMaxFingers == 3)
+    {
+        emit touchRedoRequested();
+    }
 }

@@ -28,6 +28,9 @@ GNU General Public License for more details.
 #include <QPoint>
 #include <QWidget>
 #include <QPixmapCache>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QVector>
 
 #include "movemode.h"
 #include "pencildef.h"
@@ -45,6 +48,8 @@ class BaseTool;
 class PointerEvent;
 class BitmapImage;
 class VectorImage;
+class QTouchEvent;
+class QMouseEvent;
 
 
 class ScribbleArea : public QWidget
@@ -125,6 +130,8 @@ public:
     void keyEventForSelection(QKeyEvent* event);
 
 signals:
+    void touchUndoRequested();
+    void touchRedoRequested();
     void multiLayerOnionSkinChanged(bool);
     void selectionUpdated();
 
@@ -226,6 +233,39 @@ private:
        The following will filter mouse events created after a tablet release event.
     */
     void tabletReleaseEventFired();
+    // ---- Touch screen gestures -------------------------------------------
+    // One finger  : draws (same as a mouse), after a very short delay so that a
+    //               second finger can still turn it into a gesture.
+    // Two fingers : pinch = zoom, drag = pan, quick tap = undo.
+    // Three fingers: quick tap = redo, horizontal swipe = previous/next frame.
+    enum class TouchMode { Idle, PendingDraw, Drawing, Gesture, WaitRelease };
+
+    bool handleTouchEvent(QTouchEvent* event);
+    void touchStartGesture();
+    void touchUpdateGesture();
+    void touchFinishGesture();
+    void touchFlushPendingStroke();
+    void touchReset();
+    void touchSendMouse(QEvent::Type type, const QPointF& localPos);
+    bool shouldIgnoreTouchMouse(const QMouseEvent* e) const;
+
+    TouchMode mTouchMode = TouchMode::Idle;
+    QHash<int, QPointF> mTouchPoints;       // fingers currently on the screen (id -> pos)
+    QVector<QPointF> mTouchBuffer;          // stroke points held back while waiting for a 2nd finger
+    int mTouchDrawId = -1;                  // id of the finger that is drawing
+    QPointF mTouchLastDrawPos;
+    QTimer* mTouchDrawTimer = nullptr;
+    QElapsedTimer mTouchSequenceTimer;      // time since the first finger touched down
+    QElapsedTimer mTouchLastActivity;
+    bool mTouchHasActivity = false;
+    int mGestureFingers = 0;                // finger count the baseline below belongs to
+    int mGestureMaxFingers = 0;
+    QPointF mGesturePrevCentroid;
+    qreal mGesturePrevSpread = 0;
+    qreal mGestureTravel = 0;               // total movement, used to tell a tap from a drag
+    qreal mGestureFrameAccum = 0;           // horizontal travel not yet converted to frame steps
+
+
     bool mMouseInUse = false;
     bool mTabletInUse = false;
     qreal mDevicePixelRatio = 1.;
