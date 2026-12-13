@@ -321,11 +321,17 @@ void MoveTool::storeClosestVectorCurve(const QPointF& pos, Layer* layer)
 void MoveTool::applyTransformation()
 {
     SelectionManager* selectMan = mEditor->select();
+    const QPainterPath lassoMask = selectMan->selectionMask();
+    const QTransform appliedTransform = selectMan->selectionTransform();
     mScribbleArea->applyTransformedSelection();
 
     // When the selection has been applied, a new rect is applied based on the bounding box.
     // This ensures that if the selection has been rotated, it will still fit the bounds of the image.
     selectMan->setSelection(selectMan->mapToSelection(QPolygonF(selectMan->mySelectionRect())).boundingRect());
+    if (!lassoMask.isEmpty())
+    {
+        selectMan->setSelectionMask(appliedTransform.map(lassoMask)); // the lasso shape moved with the pixels
+    }
     mRotatedAngle = 0;
 }
 

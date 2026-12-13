@@ -25,6 +25,8 @@ GNU General Public License for more details.
 #include "layer.h"
 
 #include <QRectF>
+#include <QPolygonF>
+#include <QPainterPath>
 
 class Layer;
 class SelectionManager;
@@ -41,7 +43,37 @@ public:
     void loadSettings() override;
     QCursor cursor() override;
 
+    /** How a new selection is drawn: a rectangle, a free hand lasso or a polygon made of clicks. */
+    enum class Shape { Rectangle = 0, Lasso = 1, Polygon = 2 };
+    Shape shape() const { return mShape; }
+    void setShape(Shape shape);
+
+    void clearToolData() override;
+
+signals:
+    void shapeChanged(int shape);
+
 private:
+    void pointerDoubleClickEvent(PointerEvent*) override;
+
+    // lasso / free selection
+    enum class LassoOp { Replace, Add, Subtract };
+    bool lassoApplies(Layer* layer) const;
+    void startLasso(const QPointF& pos, Qt::KeyboardModifiers modifiers);
+    QPainterPath committedSelectionPath();
+    QPainterPath lassoResult(const QPolygonF& points) const;
+    void showLassoPath(const QPainterPath& path);
+    void finishLasso();
+    void cancelLasso();
+    QPointF lassoPoint(const QPointF& canvasPos) const;
+
+    Shape mShape = Shape::Rectangle;
+    LassoOp mLassoOp = LassoOp::Replace;
+    QPainterPath mLassoBase;          // what was selected before this lasso (for add / subtract)
+    QPolygonF mLassoPoints;
+    bool mLassoDragging = false;      // free hand lasso: mouse is down
+    bool mPolygonOpen = false;        // polygon: clicking points
+    QPointF mPolygonCursor;
 
     void pointerPressEvent(PointerEvent*) override;
     void pointerReleaseEvent(PointerEvent*) override;
