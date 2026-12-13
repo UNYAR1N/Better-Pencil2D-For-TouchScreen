@@ -15,6 +15,10 @@ GNU General Public License for more details.
 
 */
 #include "transformoptionswidget.h"
+#include "selecttool.h"
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QComboBox>
 #include "ui_transformoptionswidget.h"
 
 #include "editor.h"
@@ -36,6 +40,25 @@ TransformOptionsWidget::~TransformOptionsWidget()
 
 void TransformOptionsWidget::initUI()
 {
+    // Selection shape (Select tool only): rectangle, free hand lasso, polygon
+    mShapeRow = new QWidget(this);
+    auto* row = new QHBoxLayout(mShapeRow);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(new QLabel(tr("Shape:"), mShapeRow));
+    mShapeCombo = new QComboBox(mShapeRow);
+    mShapeCombo->addItem(tr("Rectangle"));
+    mShapeCombo->addItem(tr("Lasso (free hand)"));
+    mShapeCombo->addItem(tr("Polygon (click points)"));
+    mShapeCombo->setToolTip(tr("Lasso/Polygon: hold Shift to add to the selection, Ctrl to subtract.\n"
+                               "Polygon: click the first point, double click or press Enter to finish, Esc to cancel."));
+    row->addWidget(mShapeCombo, 1);
+    ui->verticalLayout_2->insertWidget(0, mShapeRow);
+    connect(mShapeCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        if (auto* select = dynamic_cast<SelectTool*>(mTransformTool)) {
+            select->setShape(static_cast<SelectTool::Shape>(index));
+        }
+    });
+
     makeConnectionsFromUIToModel();
 }
 
@@ -63,6 +86,13 @@ void TransformOptionsWidget::updatePropertyVisibility()
     if (mEditor->tools()->currentTransformTool() == nullptr) { return; }
 
     ui->antiAliasingCheckBox->setVisible(currentTool->isPropertyEnabled(TransformToolProperties::ANTI_ALIASING_ENABLED));
+
+    auto* select = dynamic_cast<SelectTool*>(currentTool);
+    mShapeRow->setVisible(select != nullptr);
+    if (select) {
+        QSignalBlocker blocker(mShapeCombo);
+        mShapeCombo->setCurrentIndex(static_cast<int>(select->shape()));
+    }
 }
 
 void TransformOptionsWidget::updateToolConnections(BaseTool* tool)

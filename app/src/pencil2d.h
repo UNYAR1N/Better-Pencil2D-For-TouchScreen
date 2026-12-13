@@ -60,6 +60,11 @@ public:
      */
     Status handleCommandLineOptions();
 
+    /** Applies the dark or light look to the whole application (dark is the default). */
+    static void applyTheme(bool dark);
+    static bool isDarkThemeSetting();
+    static void setDarkThemeSetting(bool dark);
+
     /**
      * Checks if multiple instances of Pencil2D are open.
      *

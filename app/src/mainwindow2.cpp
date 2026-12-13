@@ -17,6 +17,7 @@ GNU General Public License for more details.
 */
 
 #include "mainwindow2.h"
+#include "pencil2d.h"
 #include "ui_mainwindow2.h"
 
 // Qt headers
@@ -253,6 +254,20 @@ void MainWindow2::createDockWidgets()
 
 void MainWindow2::createMenus()
 {
+    //--- Theme toggle (View menu) ---
+    {
+        QAction* darkThemeAction = new QAction(tr("Dark theme"), this);
+        darkThemeAction->setCheckable(true);
+        darkThemeAction->setChecked(Pencil2D::isDarkThemeSetting());
+        ui->menuView->addSeparator();
+        ui->menuView->addAction(darkThemeAction);
+        connect(darkThemeAction, &QAction::toggled, this, [this](bool dark) {
+            Pencil2D::setDarkThemeSetting(dark);
+            Pencil2D::applyTheme(dark);
+            QMessageBox::information(this, tr("Theme"), tr("The theme was changed. Restart Pencil2D so every icon matches."));
+        });
+    }
+
     //--- File Menu ---
     connect(ui->actionNew, &QAction::triggered, this, &MainWindow2::newDocument);
     connect(ui->actionOpen, &QAction::triggered, this, &MainWindow2::openDocument);
@@ -1449,6 +1464,9 @@ void MainWindow2::openPalette()
 
 void MainWindow2::makeConnections(Editor* editor)
 {
+    // touch screen gestures: two finger tap = undo, three finger tap = redo
+    connect(ui->scribbleArea, &ScribbleArea::touchUndoRequested, this, [this] { ui->actionUndo->trigger(); });
+    connect(ui->scribbleArea, &ScribbleArea::touchRedoRequested, this, [this] { ui->actionRedo->trigger(); });
     connect(editor->undoRedo(), &UndoRedoManager::didUpdateUndoStack, this, &MainWindow2::updateSaveState);
     connect(editor->undoRedo(), &UndoRedoManager::didUpdateUndoStack, this, &MainWindow2::updateBackupActionState);
     connect(editor, &Editor::needDisplayInfo, this, &MainWindow2::displayMessageBox);

@@ -22,6 +22,7 @@ GNU General Public License for more details.
 #include "toolproperties.h"
 
 class TransformTool;
+class QComboBox;
 class Editor;
 class BaseTool;
 
@@ -54,6 +55,8 @@ private:
     Ui::TransformOptionsWidget *ui;
 
     TransformTool* mTransformTool = nullptr;
+    QWidget* mShapeRow = nullptr;
+    QComboBox* mShapeCombo = nullptr;
     Editor* mEditor = nullptr;
 };
 
