@@ -34,6 +34,11 @@ GNU General Public License for more details.
 #include <QLabel>
 #include <QClipboard>
 #include <QToolBar>
+#include "toolproperties.h"
+#include "stroketool.h"
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QHBoxLayout>
 #include <QToolButton>
 #include <QDebug>
 #include <QLineEdit>
@@ -69,6 +74,7 @@ GNU General Public License for more details.
 #include "preferencesdialog.h"
 #include "timeline.h"
 #include "layerpanel.h"
+#include "brushpanel.h"
 #include "toolbox.h"
 #include "onionskinwidget.h"
 #include "pegbaralignmentdialog.h"
@@ -173,6 +179,8 @@ void MainWindow2::createDockWidgets()
 
     mLayerPanel = new LayerPanel(this);
     mLayerPanel->setObjectName("LayerPanel");
+    mBrushPanel = new BrushPanel(this);
+    mBrushPanel->setObjectName("BrushPanel");
 
     mColorBox = new ColorBox(this);
     mColorBox->setToolTip(tr("color palette:<br>use <b>(C)</b><br>toggle at cursor"));
@@ -198,6 +206,7 @@ void MainWindow2::createDockWidgets()
     mDockWidgets
         << mTimeLine
         << mLayerPanel
+        << mBrushPanel
         << mColorBox
         << mColorInspector
         << mColorPalette
@@ -222,6 +231,7 @@ void MainWindow2::createDockWidgets()
     }
 
     addDockWidget(Qt::RightDockWidgetArea, mLayerPanel);
+    addDockWidget(Qt::LeftDockWidgetArea, mBrushPanel);
     addDockWidget(Qt::RightDockWidgetArea, mColorBox);
     addDockWidget(Qt::RightDockWidgetArea, mColorInspector);
     addDockWidget(Qt::RightDockWidgetArea, mColorPalette);
@@ -276,6 +286,12 @@ void MainWindow2::createMenus()
         darkThemeAction->setChecked(Pencil2D::isDarkThemeSetting());
         ui->menuView->addSeparator();
         ui->menuView->addAction(darkThemeAction);
+
+        QAction* paperAction = new QAction(tr("Page on dark grid"), this);
+        paperAction->setCheckable(true);
+        paperAction->setChecked(ui->scribbleArea->paperMode());
+        ui->menuView->addAction(paperAction);
+        connect(paperAction, &QAction::toggled, ui->scribbleArea, &ScribbleArea::setPaperMode);
         connect(darkThemeAction, &QAction::toggled, this, [this](bool dark) {
             Pencil2D::setDarkThemeSetting(dark);
             Pencil2D::applyTheme(dark);
@@ -1754,6 +1770,36 @@ void MainWindow2::createToolbars()
     mMainToolbar->addSeparator();
     mMainToolbar->addAction(ui->actionUndo);
     mMainToolbar->addAction(ui->actionRedo);
+    mMainToolbar->addSeparator();
+    {   // stabilizer quick slider (like Huashijie's top bar)
+        auto* box = new QWidget(mMainToolbar);
+        auto* lay = new QHBoxLayout(box);
+        lay->setContentsMargins(4, 0, 4, 0);
+        lay->addWidget(new QLabel(tr("Stabilizer"), box));
+        auto* slider = new QSlider(Qt::Horizontal, box);
+        slider->setRange(0, 2);
+        slider->setFixedWidth(90);
+        slider->setToolTip(tr("Line stabilizer: off / low / high"));
+        lay->addWidget(slider);
+        mMainToolbar->addWidget(box);
+        connect(slider, &QSlider::valueChanged, this, [this](int v) {
+            if (!mEditor) return;
+            if (StrokeTool* st = mEditor->tools()->currentStrokeTool())
+                if (st->isPropertyEnabled(StrokeToolProperties::STABILIZATION_VALUE)) st->setStablizationLevel(v);
+        });
+        auto sync = [this, slider]() {
+            if (!mEditor) return;
+            StrokeTool* st = mEditor->tools()->currentStrokeTool();
+            slider->setEnabled(st && st->isPropertyEnabled(StrokeToolProperties::STABILIZATION_VALUE));
+            if (slider->isEnabled()) {
+                QSignalBlocker b(slider);
+                slider->setValue(st->strokeToolProperties().stabilizerLevel());
+            }
+        };
+        connect(mEditor->tools(), &ToolManager::toolChanged, this, sync);
+        connect(mEditor->tools(), &ToolManager::toolsReset, this, sync);
+        sync();
+    }
     mMainToolbar->addSeparator();
     mMainToolbar->addAction(ui->actionCut);
     mMainToolbar->addAction(ui->actionCopy);

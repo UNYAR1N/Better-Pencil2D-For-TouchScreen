@@ -168,6 +168,7 @@ private:
     //PreviewWidget*      mPreview = nullptr;
     TimeLine*             mTimeLine = nullptr;
     class LayerPanel*     mLayerPanel = nullptr;
+    class BrushPanel*     mBrushPanel = nullptr;
     ColorInspector*       mColorInspector = nullptr;
     OnionSkinWidget*      mOnionSkinWidget = nullptr;
     QToolBar*             mMainToolbar = nullptr;

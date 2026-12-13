@@ -187,7 +187,13 @@ public:
     void handleDrawingOnEmptyFrame();
 
     TiledBuffer mTiledBuffer;
+public:
+    /** Dark grid surround with a white page (the camera area), like most drawing apps. */
+    bool paperMode() const { return mPaperMode; }
+    void setPaperMode(bool on);
 private:
+    bool mPaperMode = true;
+    void paintPaper(QPainter& painter, int frame);
 
     /** Invalidate the layer pixmap and camera painter caches.
      * Call this in most situations where the layer rendering order is affected.

@@ -38,6 +38,8 @@ GNU General Public License for more details.
 #include "layerbitmap.h"
 #include "layervector.h"
 #include "layercamera.h"
+#include "transform.h"
+#include <QSettings>
 #include "bitmapimage.h"
 #include "vectorimage.h"
 #include "blitrect.h"
@@ -103,6 +105,41 @@ ScribbleArea::ScribbleArea(QWidget* parent) : QWidget(parent),
     // Qt::WA_StaticContents ensure that the widget contents are rooted to the top-left corner
     // and don't change when the widget is resized.
     setAttribute(Qt::WA_StaticContents);
+    mPaperMode = QSettings("Pencil2D", "Pencil2D").value("PaperMode", true).toBool();
+}
+
+void ScribbleArea::setPaperMode(bool on)
+{
+    mPaperMode = on;
+    QSettings st("Pencil2D", "Pencil2D");
+    st.setValue("PaperMode", on);
+    update();
+}
+
+void ScribbleArea::paintPaper(QPainter& painter, int frame)
+{
+    if (!mEditor || !mEditor->object()) return;
+    painter.save();
+    const QRect all = rect();
+    painter.fillRect(all, QColor(0x1d, 0x1e, 0x22));
+    // faint grid that follows the view so panning feels anchored
+    const QTransform view = mEditor->view()->getView();
+    const qreal step = 32.0 * qMax<qreal>(view.m11() > 0 ? view.m11() : 1.0, 0.25);
+    painter.setPen(QPen(QColor(0x27, 0x28, 0x2d), 1));
+    const qreal ox = std::fmod(view.dx(), step), oy = std::fmod(view.dy(), step);
+    for (qreal x = ox; x < all.width(); x += step) painter.drawLine(QPointF(x, 0), QPointF(x, all.height()));
+    for (qreal y = oy; y < all.height(); y += step) painter.drawLine(QPointF(0, y), QPointF(all.width(), y));
+
+    LayerCamera* cam = mEditor->layers()->getCameraLayerBelow(mEditor->currentLayerIndex());
+    if (cam)
+    {
+        const QPolygonF page = Transform::mapToWorldPolygon(cam->getViewAtFrame(frame), view, cam->getViewRect());
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(QPen(QColor(0, 0, 0, 90), 1));
+        painter.setBrush(Qt::white);
+        painter.drawPolygon(page);
+    }
+    painter.restore();
 }
 
 ScribbleArea::~ScribbleArea()
@@ -1009,6 +1046,7 @@ void ScribbleArea::paintEvent(QPaintEvent* event)
     // the main pixmap which needs to be scaled accordingly to DPI, which is not accounted for when using the event rect
     // instead we can set a clipRect to avoid the area being updated needlessly
     painter.setClipRect(event->rect());
+    if (mPaperMode) paintPaper(painter, currentFrame);
     painter.drawPixmap(QPointF(), mCanvas);
 
     currentTool()->paint(painter, event->rect());
