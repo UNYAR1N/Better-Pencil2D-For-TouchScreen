@@ -1116,7 +1116,7 @@ void ScribbleArea::paintSelectionVisuals(QPainter &painter)
 
     QRectF currentSelectionRect = selectMan->mySelectionRect();
 
-    TransformParameters params = { currentSelectionRect, editor()->view()->getView(), selectMan->selectionTransform() };
+    TransformParameters params = { currentSelectionRect, editor()->view()->getView(), selectMan->selectionTransform(), selectMan->selectionMask() };
 
     mSelectionPainter.paint(painter,
                             object,
@@ -1202,7 +1202,7 @@ void ScribbleArea::prepCanvas(int frame)
     ViewManager* vm = mEditor->view();
     SelectionManager* sm = mEditor->select();
     mCanvasPainter.setViewTransform(vm->getView(), vm->getViewInverse());
-    mCanvasPainter.setTransformedSelection(sm->mySelectionRect().toRect(), sm->selectionTransform());
+    mCanvasPainter.setTransformedSelection(sm->mySelectionRect().toRect(), sm->selectionTransform(), sm->selectionMask());
 
     mCanvasPainter.setPaintSettings(object, mEditor->layers()->currentLayerIndex(), frame, &mTiledBuffer);
 }
@@ -1435,11 +1435,24 @@ void ScribbleArea::applyTransformedSelection()
             handleDrawingOnEmptyFrame();
             BitmapImage* bitmapImage = currentBitmapImage(layer);
             if (bitmapImage == nullptr) { return; }
-            BitmapImage transformedImage = bitmapImage->transformed(selectMan->mySelectionRect().toRect(), selectMan->selectionTransform(), useAA);
+            if (selectMan->hasMask())
+            {
+                // lasso / free selection: only the pixels inside the shape move
+                const QRect selRect = selectMan->mySelectionRect().toRect();
+                BitmapImage picked = bitmapImage->copy(selRect);
+                picked.clearOutsidePath(selectMan->selectionMask());
+                BitmapImage transformedMasked = picked.transformed(selRect, selectMan->selectionTransform(), useAA);
 
+                bitmapImage->clearInsidePath(selectMan->selectionMask());
+                bitmapImage->paste(&transformedMasked, QPainter::CompositionMode_SourceOver);
+            }
+            else
+            {
+                BitmapImage transformedImage = bitmapImage->transformed(selectMan->mySelectionRect().toRect(), selectMan->selectionTransform(), useAA);
 
-            bitmapImage->clear(selectMan->mySelectionRect());
-            bitmapImage->paste(&transformedImage, QPainter::CompositionMode_SourceOver);
+                bitmapImage->clear(selectMan->mySelectionRect());
+                bitmapImage->paste(&transformedImage, QPainter::CompositionMode_SourceOver);
+            }
         }
         else if (layer->type() == Layer::VECTOR)
         {
@@ -1548,7 +1561,8 @@ void ScribbleArea::deleteSelection()
         {
             BitmapImage* bitmapImage = currentBitmapImage(layer);
             Q_CHECK_PTR(bitmapImage);
-            bitmapImage->clear(selectMan->mySelectionRect());
+            if (selectMan->hasMask()) { bitmapImage->clearInsidePath(selectMan->selectionMask()); }
+            else { bitmapImage->clear(selectMan->mySelectionRect()); }
         }
         mEditor->setModified(mEditor->currentLayerIndex(), mEditor->currentFrame());
     }

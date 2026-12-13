@@ -121,6 +121,7 @@ HEADERS += \
     src/colorinspector.h \
     src/colorpalettewidget.h \
     src/colorwheel.h \
+    src/layerpanel.h \
     src/timeline.h \
     src/timelinecells.h \
     src/timecontrols.h \
@@ -179,6 +180,7 @@ SOURCES += \
     src/colorinspector.cpp \
     src/colorpalettewidget.cpp \
     src/colorwheel.cpp \
+    src/layerpanel.cpp \
     src/timeline.cpp \
     src/timelinecells.cpp \
     src/timecontrols.cpp \

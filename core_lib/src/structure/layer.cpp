@@ -672,7 +672,7 @@ bool Layer::moveSelectedFrames(int offset)
 
 bool Layer::isPaintable() const
 {
-    return (type() == BITMAP || type() == VECTOR);
+    return (type() == BITMAP || type() == VECTOR) && !mLocked;
 }
 
 bool Layer::keyExistsWhichCovers(int frameNumber)
@@ -700,6 +700,10 @@ QDomElement Layer::createBaseDomElement(QDomDocument& doc) const
     layerTag.setAttribute("name", name());
     layerTag.setAttribute("visibility", visible());
     layerTag.setAttribute("type", type());
+    if (mOpacity < 1.0) layerTag.setAttribute("layerOpacity", mOpacity);
+    if (mBlendMode != QPainter::CompositionMode_SourceOver) layerTag.setAttribute("blendMode", static_cast<int>(mBlendMode));
+    if (mGroupId >= 0) { layerTag.setAttribute("groupId", mGroupId); layerTag.setAttribute("groupName", mGroupName); }
+    if (mLocked) layerTag.setAttribute("locked", 1);
     return layerTag;
 }
 
@@ -712,4 +716,9 @@ void Layer::loadBaseDomElement(const QDomElement& elem)
     }
     setName(elem.attribute("name", "untitled"));
     setVisible(elem.attribute("visibility", "1").toInt());
+    setOpacity(elem.attribute("layerOpacity", "1").toDouble());
+    setBlendMode(static_cast<QPainter::CompositionMode>(elem.attribute("blendMode", "0").toInt()));
+    setGroupId(elem.attribute("groupId", "-1").toInt());
+    setGroupName(elem.attribute("groupName"));
+    setLocked(elem.attribute("locked", "0").toInt());
 }

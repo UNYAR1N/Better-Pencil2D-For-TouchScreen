@@ -21,6 +21,7 @@ GNU General Public License for more details.
 #include <functional>
 #include <QObject>
 #include <QString>
+#include <QPainter>
 #include <QDomElement>
 #include "pencilerror.h"
 
@@ -54,6 +55,18 @@ public:
     QString name() const { return mName; }
 
     void switchVisibility() { mVisible = !mVisible; }
+
+    // Layer-wide opacity (0..1), blend mode and folder membership (-1 = none)
+    qreal opacity() const { return mOpacity; }
+    void setOpacity(qreal o) { mOpacity = qBound<qreal>(0.0, o, 1.0); }
+    QPainter::CompositionMode blendMode() const { return mBlendMode; }
+    void setBlendMode(QPainter::CompositionMode m) { mBlendMode = m; }
+    int groupId() const { return mGroupId; }
+    void setGroupId(int g) { mGroupId = g; }
+    QString groupName() const { return mGroupName; }
+    void setGroupName(const QString& n) { mGroupName = n; }
+    bool isLocked() const { return mLocked; }
+    void setLocked(bool b) { mLocked = b; }
 
     bool visible() const { return mVisible; }
     void setVisible(bool b) { mVisible = b; }
@@ -183,6 +196,11 @@ private:
     int        mId = 0;
     bool       mVisible = true;
     QString    mName;
+    qreal      mOpacity = 1.0;
+    QPainter::CompositionMode mBlendMode = QPainter::CompositionMode_SourceOver;
+    int        mGroupId = -1;
+    QString    mGroupName;
+    bool       mLocked = false;
 
     std::map<int, KeyFrame*, std::greater<int>> mKeyFrames;
 

@@ -299,6 +299,17 @@ void CanvasPainter::paintOnionSkinFrame(QPainter& painter, QPainter& onionSkinPa
     painter.drawPixmap(mPointZero, mOnionSkinPixmap);
 }
 
+void CanvasPainter::drawLayerPixmap(QPainter& painter, Layer* layer)
+{
+    const qreal oldOpacity = painter.opacity();
+    const auto oldMode = painter.compositionMode();
+    painter.setOpacity(oldOpacity * layer->opacity());
+    painter.setCompositionMode(layer->blendMode());
+    painter.drawPixmap(mPointZero, mCurrentLayerPixmap);
+    painter.setCompositionMode(oldMode);
+    painter.setOpacity(oldOpacity);
+}
+
 void CanvasPainter::paintCurrentBitmapFrame(QPainter& painter, const QRect& blitRect, Layer* layer, bool isCurrentLayer)
 {
     LayerBitmap* bitmapLayer = static_cast<LayerBitmap*>(layer);
@@ -332,7 +343,7 @@ void CanvasPainter::paintCurrentBitmapFrame(QPainter& painter, const QRect& blit
         paintTransformedSelection(currentBitmapPainter, paintedImage, mSelection);
     }
 
-    painter.drawPixmap(mPointZero, mCurrentLayerPixmap);
+    drawLayerPixmap(painter, layer);
 }
 
 void CanvasPainter::paintCurrentVectorFrame(QPainter& painter, const QRect& blitRect, Layer* layer, bool isCurrentLayer)
@@ -371,7 +382,7 @@ void CanvasPainter::paintCurrentVectorFrame(QPainter& painter, const QRect& blit
     painter.setWorldMatrixEnabled(false);
     painter.setTransform(QTransform());
 
-    painter.drawPixmap(mPointZero, mCurrentLayerPixmap);
+    drawLayerPixmap(painter, layer);
 }
 
 void CanvasPainter::paintTransformedSelection(QPainter& painter, BitmapImage* bitmapImage, const QRect& selection) const

@@ -68,6 +68,7 @@ GNU General Public License for more details.
 #include "tooloptionwidget.h"
 #include "preferencesdialog.h"
 #include "timeline.h"
+#include "layerpanel.h"
 #include "toolbox.h"
 #include "onionskinwidget.h"
 #include "pegbaralignmentdialog.h"
@@ -170,6 +171,9 @@ void MainWindow2::createDockWidgets()
     mTimeLine = new TimeLine(this);
     mTimeLine->setObjectName("TimeLine");
 
+    mLayerPanel = new LayerPanel(this);
+    mLayerPanel->setObjectName("LayerPanel");
+
     mColorBox = new ColorBox(this);
     mColorBox->setToolTip(tr("color palette:<br>use <b>(C)</b><br>toggle at cursor"));
     mColorBox->setObjectName("ColorWheel");
@@ -193,6 +197,7 @@ void MainWindow2::createDockWidgets()
 
     mDockWidgets
         << mTimeLine
+        << mLayerPanel
         << mColorBox
         << mColorInspector
         << mColorPalette
@@ -216,6 +221,7 @@ void MainWindow2::createDockWidgets()
         qDebug() << "Init Dock widget: " << pWidget->objectName();
     }
 
+    addDockWidget(Qt::RightDockWidgetArea, mLayerPanel);
     addDockWidget(Qt::RightDockWidgetArea, mColorBox);
     addDockWidget(Qt::RightDockWidgetArea, mColorInspector);
     addDockWidget(Qt::RightDockWidgetArea, mColorPalette);
@@ -236,6 +242,15 @@ void MainWindow2::createDockWidgets()
     makeConnections(mEditor, ui->scribbleArea);
     makeConnections(mEditor);
     makeConnections(mEditor, mTimeLine);
+    connect(mLayerPanel, &LayerPanel::newBitmapLayer, mCommands, &ActionCommands::addNewBitmapLayer);
+    connect(mLayerPanel, &LayerPanel::newVectorLayer, mCommands, &ActionCommands::addNewVectorLayer);
+    connect(mLayerPanel, &LayerPanel::duplicateLayerClick, mCommands, &ActionCommands::duplicateLayer);
+    connect(mLayerPanel, &LayerPanel::deleteCurrentLayerClick, mCommands, &ActionCommands::deleteCurrentLayer);
+    connect(mEditor->layers(), &LayerManager::currentLayerChanged, mLayerPanel, &LayerPanel::updateUI);
+    connect(mEditor->layers(), &LayerManager::layerCountChanged, mLayerPanel, &LayerPanel::updateUI);
+    connect(mEditor, &Editor::scrubbed, mLayerPanel, &LayerPanel::updateUI);
+    connect(mEditor, &Editor::objectLoaded, mLayerPanel, &LayerPanel::updateUI);
+    connect(mEditor, &Editor::updateLayerCount, mLayerPanel, &LayerPanel::updateUI);
     makeConnections(mEditor, mColorBox);
     makeConnections(mEditor, mColorInspector);
     makeConnections(mEditor, mColorPalette);
@@ -1110,6 +1125,7 @@ void MainWindow2::resetAndDockAllSubWidgets()
         dock->show();
     }
 
+    addDockWidget(Qt::RightDockWidgetArea, mLayerPanel);
     addDockWidget(Qt::RightDockWidgetArea, mColorBox);
     addDockWidget(Qt::RightDockWidgetArea, mColorInspector);
     addDockWidget(Qt::RightDockWidgetArea, mColorPalette);
