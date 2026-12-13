@@ -62,13 +62,14 @@ void CanvasPainter::setViewTransform(const QTransform view, const QTransform vie
     }
 }
 
-void CanvasPainter::setTransformedSelection(QRect selection, QTransform transform)
+void CanvasPainter::setTransformedSelection(QRect selection, QTransform transform, const QPainterPath& mask)
 {
     // Make sure that the selection is not empty
     if (selection.width() > 0 && selection.height() > 0)
     {
         mSelection = selection;
         mSelectionTransform = transform;
+        mSelectionMask = mask;
         mRenderTransform = true;
     }
     else
@@ -82,6 +83,7 @@ void CanvasPainter::ignoreTransformedSelection()
 {
     mRenderTransform = false;
     mSelectionTransform.reset();
+    mSelectionMask = QPainterPath();
     mSelection = QRect();
 }
 
@@ -384,6 +386,16 @@ void CanvasPainter::paintTransformedSelection(QPainter& painter, BitmapImage* bi
     QPainter imagePainter(&transformedPixmap);
     imagePainter.translate(-selection.topLeft());
     imagePainter.drawImage(bitmapImage->topLeft(), *bitmapImage->image());
+    if (!mSelectionMask.isEmpty())
+    {
+        // lasso: keep only what is inside the shape
+        QPainterPath outside;
+        outside.addRect(selection);
+        outside = outside.subtracted(mSelectionMask);
+        imagePainter.setRenderHint(QPainter::Antialiasing, false);
+        imagePainter.setCompositionMode(QPainter::CompositionMode_Clear);
+        imagePainter.fillPath(outside, QColor(0, 0, 0, 0));
+    }
     imagePainter.end();
 
     painter.save();
@@ -393,7 +405,8 @@ void CanvasPainter::paintTransformedSelection(QPainter& painter, BitmapImage* bi
     // Clear the painted area to make it look like the content has been erased
     painter.save();
     painter.setCompositionMode(QPainter::CompositionMode_Clear);
-    painter.fillRect(selection, QColor(255,255,255,255));
+    if (mSelectionMask.isEmpty()) { painter.fillRect(selection, QColor(255,255,255,255)); }
+    else { painter.setRenderHint(QPainter::Antialiasing, false); painter.fillPath(mSelectionMask, QColor(255,255,255,255)); }
     painter.restore();
 
     // Multiply the selection and view matrix to get proper rotation and scale values

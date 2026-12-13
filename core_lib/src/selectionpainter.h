@@ -18,6 +18,7 @@ GNU General Public License for more details.
 #define SelectionPainter_H
 
 #include <QRectF>
+#include <QPainterPath>
 #include <QPolygonF>
 #include <QTransform>
 
@@ -32,6 +33,7 @@ struct TransformParameters
 
     QTransform viewTransform;
     QTransform selectionTransform;
+    QPainterPath mask; // lasso shape, empty for a rectangular selection
 };
 
 class SelectionPainter

@@ -41,8 +41,27 @@ void SelectionPainter::paint(QPainter& painter,
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(Qt::DashLine));
 
-        // Draw current selection
-        painter.drawPolygon(projectedSelectionPolygon.toPolygon());
+        if (!tParams.mask.isEmpty())
+        {
+            // lasso outline: bounding box faint, the real shape with "marching ants"
+            painter.setPen(QPen(QColor(128, 128, 128, 110), 1, Qt::DotLine));
+            painter.drawPolygon(projectedSelectionPolygon.toPolygon());
+
+            const QPainterPath shape = transform.map(tParams.mask);
+            QPen white(Qt::white, 1.5);
+            painter.setPen(white);
+            painter.drawPath(shape);
+            QPen black(Qt::black, 1.5, Qt::DashLine);
+            black.setDashPattern({ 4, 4 });
+            painter.setPen(black);
+            painter.drawPath(shape);
+            painter.setPen(Qt::SolidLine);
+        }
+        else
+        {
+            // Draw current selection
+            painter.drawPolygon(projectedSelectionPolygon.toPolygon());
+        }
     }
     if (layer->type() == Layer::VECTOR)
     {
