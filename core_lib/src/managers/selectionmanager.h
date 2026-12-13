@@ -24,6 +24,7 @@ GNU General Public License for more details.
 
 #include <QPointF>
 #include <QRectF>
+#include <QPainterPath>
 #include <QPolygonF>
 #include <QTransform>
 
@@ -111,6 +112,12 @@ public:
     void setTransformAnchor(const QPointF& point);
 
     const QRectF& mySelectionRect() const { return mOriginalRect; }
+
+    /** Lasso / free selection: the exact area (in canvas coordinates, before the selection
+     *  transform). Empty means the selection is just mySelectionRect(). */
+    bool hasMask() const { return !mMask.isEmpty(); }
+    const QPainterPath& selectionMask() const { return mMask; }
+    void setSelectionMask(const QPainterPath& mask) { mMask = mask; emit selectionChanged(); }
     const qreal& myRotation() const { return mRotatedAngle; }
     const qreal& myScaleX() const { return mScaleX; }
     const qreal& myScaleY() const { return mScaleY; }
@@ -172,6 +179,7 @@ private:
     bool mLockAxis = false;
     QPolygonF mSelectionPolygon;
     QRectF mOriginalRect;
+    QPainterPath mMask;
 
     qreal mScaleX;
     qreal mScaleY;

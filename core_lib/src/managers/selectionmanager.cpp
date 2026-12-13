@@ -279,6 +279,7 @@ void SelectionManager::setSelection(QRectF rect, bool roundPixels)
     }
     mSelectionPolygon = rect;
     mOriginalRect = rect;
+    mMask = QPainterPath();
     mScaleX = 1;
     mScaleY = 1;
     mRotatedAngle = 0;
@@ -345,6 +346,7 @@ void SelectionManager::resetSelectionProperties()
     resetSelectionTransformProperties();
     mSelectionPolygon = QPolygonF();
     mOriginalRect = QRectF();
+    mMask = QPainterPath();
     mMoveMode = MoveMode::NONE;
     emit selectionChanged();
 }
