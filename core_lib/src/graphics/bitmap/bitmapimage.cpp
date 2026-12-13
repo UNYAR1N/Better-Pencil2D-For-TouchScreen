@@ -866,6 +866,33 @@ void BitmapImage::clear(QRect rectangle)
     modification();
 }
 
+void BitmapImage::clearInsidePath(const QPainterPath& canvasPath)
+{
+    QRect affected = mBounds.intersected(canvasPath.boundingRect().toAlignedRect());
+    if (affected.isEmpty()) { return; }
+
+    QRect relative = affected;
+    relative.moveTopLeft(affected.topLeft() - mBounds.topLeft());
+    setCompositionModeBounds(relative, true, QPainter::CompositionMode_Clear);
+
+    QPainter painter(image());
+    painter.translate(-mBounds.topLeft());
+    painter.setRenderHint(QPainter::Antialiasing, false); // exact partition between inside and outside
+    painter.setCompositionMode(QPainter::CompositionMode_Clear);
+    painter.fillPath(canvasPath, QColor(0, 0, 0, 0));
+    painter.end();
+
+    modification();
+}
+
+void BitmapImage::clearOutsidePath(const QPainterPath& canvasPath)
+{
+    QPainterPath outside;
+    outside.addRect(mBounds);
+    outside = outside.subtracted(canvasPath);
+    clearInsidePath(outside);
+}
+
 bool BitmapImage::floodFill(BitmapImage** replaceImage,
                             const BitmapImage* targetImage,
                             const QRect& cameraRect,
