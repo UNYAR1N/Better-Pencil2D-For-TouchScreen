@@ -19,6 +19,8 @@ GNU General Public License for more details.
 #include "platformhandler.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QPalette>
 #include <QDebug>
 #include <QSettings>
 
@@ -28,7 +30,7 @@ namespace PlatformHandler
 {
     void configurePlatformSpecificSettings() {}
 
-    bool isDarkMode() { return false; }
+    bool isDarkMode() { return QGuiApplication::palette().color(QPalette::Window).lightness() < 128; }
 
     void initialise()
     {
