@@ -146,7 +146,7 @@ QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
         if (!l) return;
         l->switchVisibility();
         editor()->layers()->notifyLayerChanged(l);
-        editor()->getScribbleArea()->invalidateAllCache();
+        editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
         rebuild();
     });
@@ -225,7 +225,7 @@ void LayerPanel::setGroupVisible(int groupId, bool visible)
     Object* o = editor()->object();
     for (int i = 0; i < o->getLayerCount(); ++i)
         if (o->getLayer(i)->groupId() == groupId) o->getLayer(i)->setVisible(visible);
-    editor()->getScribbleArea()->invalidateAllCache();
+    editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
     rebuild();
 }
@@ -300,7 +300,7 @@ void LayerPanel::onBlendChanged(int comboIndex)
     if (!l) return;
     l->setBlendMode(static_cast<QPainter::CompositionMode>(mBlend->itemData(comboIndex).toInt()));
     editor()->layers()->notifyLayerChanged(l);
-    editor()->getScribbleArea()->invalidateAllCache();
+    editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
     rebuild();
 }
@@ -312,7 +312,7 @@ void LayerPanel::onOpacityChanged(int value)
     if (!l) return;
     l->setOpacity(value / 100.0);
     mOpacityLabel->setText(QString("%1%").arg(value));
-    editor()->getScribbleArea()->invalidateAllCache();
+    editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
 }
 
@@ -404,7 +404,7 @@ void LayerPanel::onRowDropped(int fromRow, int toRow)
             moving->setGroupName(oldGroupName);
         }
     }
-    editor()->getScribbleArea()->invalidateAllCache();
+    editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
     rebuild();
 }
