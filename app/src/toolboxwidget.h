@@ -51,6 +51,9 @@ public:
     void pencilOn();
     void eraserOn();
     void selectOn();
+    void rectangleSelectOn();
+    void lassoOn();
+    void syncSelectButtons();
     void moveOn();
     void penOn();
     void handOn();
@@ -72,6 +75,8 @@ protected:
 
 private:
     FlowLayout* mFlowlayout = nullptr;
+    QToolButton* mLassoButton = nullptr;
+    bool mShapeConnected = false;
 
     Ui::ToolBoxWidget* ui = nullptr;
     Editor* mEditor = nullptr;

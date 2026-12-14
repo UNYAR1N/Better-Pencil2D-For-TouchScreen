@@ -75,6 +75,9 @@ private:
     VectorImage* vectorImage = nullptr;
 
     bool mFilledOnMove = false;
+    BitmapImage mFillBefore;          // pixels before a fill, to keep the fill inside the selection
+    bool mHasFillBefore = false;
+    void restrictFillToSelection(int layerIndex, int frameIndex);
 
     BucketToolProperties mSettings;
     StrokeInterpolator mInterpolator;

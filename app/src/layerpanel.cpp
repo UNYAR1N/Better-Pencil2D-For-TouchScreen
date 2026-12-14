@@ -10,7 +10,10 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QInputDialog>
+#include <QApplication>
+#include <QPalette>
 
+#include "paintedicons.h"
 #include "editor.h"
 #include "scribblearea.h"
 #include "layer.h"
@@ -50,13 +53,19 @@ LayerPanel::LayerPanel(QWidget* parent) : BaseDockWidget(parent)
 {
 }
 
-static QToolButton* flatButton(const QString& text, const QString& tip, QWidget* parent)
+static QColor iconColor()
+{
+    return QApplication::palette().color(QPalette::ButtonText);
+}
+
+static QToolButton* flatButton(PaintedIcons::Glyph glyph, const QString& tip, QWidget* parent)
 {
     auto* b = new QToolButton(parent);
-    b->setText(text);
+    b->setIcon(PaintedIcons::icon(glyph, iconColor(), 22));
+    b->setIconSize(QSize(22, 22));
     b->setToolTip(tip);
     b->setAutoRaise(true);
-    b->setMinimumSize(34, 34);
+    b->setMinimumSize(36, 36);
     return b;
 }
 
@@ -100,12 +109,12 @@ void LayerPanel::initUI()
     v->addLayout(ro);
 
     auto* bar = new QHBoxLayout;
-    auto* addBmp = flatButton("＋", tr("New bitmap layer"), root);
-    auto* addVec = flatButton("✎", tr("New vector layer"), root);
-    auto* addFolder = flatButton("📁", tr("New folder (groups the current layer)"), root);
-    auto* dup = flatButton("⧉", tr("Duplicate layer"), root);
-    mLockButton = flatButton("🔒", tr("Lock / unlock layer"), root);
-    auto* del = flatButton("🗑", tr("Delete layer"), root);
+    auto* addBmp = flatButton(PaintedIcons::Plus, tr("New bitmap layer"), root);
+    auto* addVec = flatButton(PaintedIcons::VectorLayer, tr("New vector layer"), root);
+    auto* addFolder = flatButton(PaintedIcons::Folder, tr("New folder (groups the current layer)"), root);
+    auto* dup = flatButton(PaintedIcons::Duplicate, tr("Duplicate layer"), root);
+    mLockButton = flatButton(PaintedIcons::Lock, tr("Lock / unlock layer"), root);
+    auto* del = flatButton(PaintedIcons::Trash, tr("Delete layer"), root);
     for (auto* b : {addBmp, addVec, addFolder, dup, mLockButton, del}) bar->addWidget(b);
     bar->addStretch(1);
     v->addLayout(bar);
@@ -139,8 +148,7 @@ QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
     h->setContentsMargins(inGroup ? 22 : 4, 2, 4, 2);
     h->setSpacing(6);
 
-    auto* eye = flatButton(layer->visible() ? "👁" : "·", tr("Show / hide"), w);
-    eye->setStyleSheet("QToolButton{font-size:15px;}");
+    auto* eye = flatButton(layer->visible() ? PaintedIcons::Eye : PaintedIcons::EyeOff, tr("Show / hide"), w);
     connect(eye, &QToolButton::clicked, this, [this, layerIndex]() {
         Layer* l = editor()->object()->getLayer(layerIndex);
         if (!l) return;
@@ -171,7 +179,7 @@ QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
         } else {
             p.setPen(QColor(90, 90, 90));
             p.drawText(QRect(0, 0, THUMB, THUMB), Qt::AlignCenter,
-                       layer->type() == Layer::VECTOR ? "V" : layer->type() == Layer::SOUND ? "♪" : "🎥");
+                       layer->type() == Layer::VECTOR ? "VEC" : layer->type() == Layer::SOUND ? "SND" : "CAM");
         }
     }
     thumb->setPixmap(pm);
@@ -179,13 +187,14 @@ QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
 
     QString txt = layer->name();
     if (layer->opacity() < 0.995) txt += QString("  (%1%)").arg(qRound(layer->opacity() * 100));
-    if (layer->blendMode() != QPainter::CompositionMode_SourceOver) txt += "  ◐";
+    if (layer->blendMode() != QPainter::CompositionMode_SourceOver) txt += tr("  [blend]");
     auto* name = new QLabel(txt, w);
     name->setAttribute(Qt::WA_TransparentForMouseEvents);
     h->addWidget(name, 1);
 
     if (layer->isLocked()) {
-        auto* lock = new QLabel("🔒", w);
+        auto* lock = new QLabel(w);
+        lock->setPixmap(PaintedIcons::pixmap(PaintedIcons::Lock, iconColor(), 18));
         lock->setAttribute(Qt::WA_TransparentForMouseEvents);
         h->addWidget(lock);
     }
@@ -198,13 +207,17 @@ QWidget* LayerPanel::makeGroupRow(int groupId, const QString& name, bool collaps
     auto* w = new QWidget;
     auto* h = new QHBoxLayout(w);
     h->setContentsMargins(4, 2, 4, 2);
-    auto* arrow = flatButton(collapsed ? "▶" : "▼", tr("Expand / collapse"), w);
+    auto* arrow = flatButton(collapsed ? PaintedIcons::ChevronRight : PaintedIcons::ChevronDown, tr("Expand / collapse"), w);
     connect(arrow, &QToolButton::clicked, this, [this, groupId]() {
         if (mCollapsed.contains(groupId)) mCollapsed.remove(groupId); else mCollapsed.insert(groupId);
         rebuild();
     });
     h->addWidget(arrow);
-    auto* lbl = new QLabel("📁 " + name, w);
+    auto* folderIcon = new QLabel(w);
+    folderIcon->setPixmap(PaintedIcons::pixmap(PaintedIcons::Folder, iconColor(), 20));
+    folderIcon->setAttribute(Qt::WA_TransparentForMouseEvents);
+    h->addWidget(folderIcon);
+    auto* lbl = new QLabel(name, w);
     lbl->setAttribute(Qt::WA_TransparentForMouseEvents);
     lbl->setStyleSheet("font-weight:bold;");
     h->addWidget(lbl, 1);
@@ -214,7 +227,7 @@ QWidget* LayerPanel::makeGroupRow(int groupId, const QString& name, bool collaps
     Object* o = editor()->object();
     for (int i = 0; i < o->getLayerCount(); ++i)
         if (o->getLayer(i)->groupId() == groupId && o->getLayer(i)->visible()) anyVisible = true;
-    auto* eye = flatButton(anyVisible ? "👁" : "·", tr("Show / hide folder"), w);
+    auto* eye = flatButton(anyVisible ? PaintedIcons::Eye : PaintedIcons::EyeOff, tr("Show / hide folder"), w);
     connect(eye, &QToolButton::clicked, this, [this, groupId, anyVisible]() { setGroupVisible(groupId, !anyVisible); });
     h->addWidget(eye);
     return w;

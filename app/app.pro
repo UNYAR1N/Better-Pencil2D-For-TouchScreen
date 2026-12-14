@@ -123,6 +123,7 @@ HEADERS += \
     src/colorwheel.h \
     src/layerpanel.h \
     src/brushpanel.h \
+    src/paintedicons.h \
     src/timeline.h \
     src/timelinecells.h \
     src/timecontrols.h \
@@ -183,6 +184,7 @@ SOURCES += \
     src/colorwheel.cpp \
     src/layerpanel.cpp \
     src/brushpanel.cpp \
+    src/paintedicons.cpp \
     src/timeline.cpp \
     src/timelinecells.cpp \
     src/timecontrols.cpp \

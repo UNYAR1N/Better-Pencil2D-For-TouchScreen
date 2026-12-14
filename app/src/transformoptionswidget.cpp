@@ -92,6 +92,13 @@ void TransformOptionsWidget::updatePropertyVisibility()
     if (select) {
         QSignalBlocker blocker(mShapeCombo);
         mShapeCombo->setCurrentIndex(static_cast<int>(select->shape()));
+        if (mConnectedSelect != select) {
+            mConnectedSelect = select;
+            connect(select, &SelectTool::shapeChanged, this, [this](int shape) {
+                QSignalBlocker b(mShapeCombo);
+                mShapeCombo->setCurrentIndex(shape);
+            });
+        }
     }
 }
 

@@ -56,6 +56,7 @@ private:
 
     TransformTool* mTransformTool = nullptr;
     QWidget* mShapeRow = nullptr;
+    class SelectTool* mConnectedSelect = nullptr;
     QComboBox* mShapeCombo = nullptr;
     Editor* mEditor = nullptr;
 };

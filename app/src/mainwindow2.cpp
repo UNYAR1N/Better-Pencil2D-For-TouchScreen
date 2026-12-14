@@ -516,7 +516,9 @@ void MainWindow2::createMenus()
         mColorPalette->toggleViewAction(),
         mTimeLine->toggleViewAction(),
         mColorInspector->toggleViewAction(),
-        mOnionSkinWidget->toggleViewAction()
+        mOnionSkinWidget->toggleViewAction(),
+        mLayerPanel->toggleViewAction(),
+        mBrushPanel->toggleViewAction()
     };
 
     for (QAction* action : actions)

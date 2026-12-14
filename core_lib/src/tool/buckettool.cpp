@@ -32,6 +32,9 @@ GNU General Public License for more details.
 #include "vectorimage.h"
 #include "editor.h"
 #include "scribblearea.h"
+#include "selectionmanager.h"
+#include "object.h"
+#include <QPainterPath>
 
 
 BucketTool::BucketTool(QObject* parent) : BaseTool(parent)
@@ -160,13 +163,47 @@ void BucketTool::paintBitmap()
         if (progress == BucketState::WillFillTarget)
         {
             mEditor->backup(layerIndex, frameIndex, typeName());
+            mHasFillBefore = false;
+            if (mEditor->select()->somethingSelected())
+            {
+                Layer* l = mEditor->object()->getLayer(layerIndex);
+                if (l && l->type() == Layer::BITMAP)
+                {
+                    BitmapImage* img = static_cast<LayerBitmap*>(l)->getBitmapImageAtFrame(frameIndex);
+                    if (img) { mFillBefore = *img; mHasFillBefore = true; }
+                }
+            }
         }
         else if (progress == BucketState::DidFillTarget)
         {
+            if (mHasFillBefore) restrictFillToSelection(layerIndex, frameIndex);
             mEditor->undoRedo()->record(mUndoSaveState, typeName());
             mEditor->setModified(layerIndex, frameIndex);
         }
     });
+}
+
+void BucketTool::restrictFillToSelection(int layerIndex, int frameIndex)
+{
+    mHasFillBefore = false;
+    SelectionManager* sm = mEditor->select();
+    Layer* l = mEditor->object()->getLayer(layerIndex);
+    if (!l || l->type() != Layer::BITMAP || !sm->somethingSelected()) return;
+    BitmapImage* img = static_cast<LayerBitmap*>(l)->getBitmapImageAtFrame(frameIndex);
+    if (!img) return;
+
+    QPainterPath area;
+    if (sm->hasMask()) area = sm->selectionMask();
+    else area.addRect(sm->mySelectionRect());
+
+    BitmapImage inside(*img);
+    inside.clearOutsidePath(area);
+    BitmapImage outside(mFillBefore);
+    outside.clearInsidePath(area);
+
+    img->clear();
+    img->paste(&outside);
+    img->paste(&inside);
 }
 
 void BucketTool::paintVector(Layer* layer)
