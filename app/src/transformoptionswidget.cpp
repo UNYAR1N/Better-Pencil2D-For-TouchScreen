@@ -55,6 +55,7 @@ void TransformOptionsWidget::initUI()
     ui->verticalLayout_2->insertWidget(0, mShapeRow);
     connect(mShapeCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
         if (auto* select = dynamic_cast<SelectTool*>(mTransformTool)) {
+            if (index == 0) select->setAction(SelectTool::Action::Select);
             select->setShape(static_cast<SelectTool::Shape>(index));
         }
     });

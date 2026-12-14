@@ -48,6 +48,11 @@ public:
     Shape shape() const { return mShape; }
     void setShape(Shape shape);
 
+    /** What a finished lasso does: keep it as a selection, or paint / erase its area right away. */
+    enum class Action { Select = 0, Fill = 1, Erase = 2 };
+    Action action() const { return mAction; }
+    void setAction(Action action);
+
     void clearToolData() override;
 
 signals:
@@ -67,6 +72,8 @@ private:
     void cancelLasso();
     QPointF lassoPoint(const QPointF& canvasPos) const;
 
+    Action mAction = Action::Select;
+    void applyLassoPaint(const QPolygonF& points);
     Shape mShape = Shape::Rectangle;
     LassoOp mLassoOp = LassoOp::Replace;
     QPainterPath mLassoBase;          // what was selected before this lasso (for add / subtract)

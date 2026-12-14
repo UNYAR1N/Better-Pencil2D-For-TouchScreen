@@ -144,6 +144,21 @@ void ToolBoxWidget::initUI()
     mLassoButton->setStyleSheet(ui->selectButton->styleSheet());
     mFlowlayout->addWidget(ui->selectButton);
     mFlowlayout->addWidget(mLassoButton);
+    auto makeLassoButton = [this](PaintedIcons::Glyph glyph, const QString& tip) {
+        auto* b = new QToolButton(this);
+        b->setCheckable(true);
+        b->setAutoRaise(true);
+        b->setIcon(PaintedIcons::icon(glyph, QApplication::palette().color(QPalette::ButtonText), 26));
+        b->setToolTip(tip);
+        b->setStyleSheet(ui->selectButton->styleSheet());
+        return b;
+    };
+    mLassoFillButton = makeLassoButton(PaintedIcons::LassoFill,
+        tr("Lasso Fill: draw a free shape and it is filled with the current color"));
+    mLassoEraseButton = makeLassoButton(PaintedIcons::LassoErase,
+        tr("Lasso Erase: draw a free shape and everything inside it is erased"));
+    mFlowlayout->addWidget(mLassoFillButton);
+    mFlowlayout->addWidget(mLassoEraseButton);
     mFlowlayout->addWidget(ui->moveButton);
     mFlowlayout->addWidget(ui->penButton);
     mFlowlayout->addWidget(ui->handButton);
@@ -165,6 +180,8 @@ void ToolBoxWidget::initUI()
     buttonGroup->addButton(ui->eraserButton);
     buttonGroup->addButton(ui->selectButton);
     buttonGroup->addButton(mLassoButton);
+    buttonGroup->addButton(mLassoFillButton);
+    buttonGroup->addButton(mLassoEraseButton);
     buttonGroup->addButton(ui->moveButton);
     buttonGroup->addButton(ui->penButton);
     buttonGroup->addButton(ui->handButton);
@@ -175,7 +192,7 @@ void ToolBoxWidget::initUI()
     buttonGroup->addButton(ui->smudgeButton);
 
     // Larger, finger-friendly buttons
-    const QList<QToolButton*> all = {ui->pencilButton, ui->eraserButton, ui->selectButton, mLassoButton, ui->moveButton,
+    const QList<QToolButton*> all = {ui->pencilButton, ui->eraserButton, ui->selectButton, mLassoButton, mLassoFillButton, mLassoEraseButton, ui->moveButton,
                                      ui->penButton, ui->handButton, ui->polylineButton, ui->bucketButton,
                                      ui->eyedropperButton, ui->brushButton, ui->smudgeButton};
     for (QToolButton* b : all)
@@ -187,6 +204,8 @@ void ToolBoxWidget::initUI()
 
     connect(ui->selectButton, &QToolButton::clicked, this, &ToolBoxWidget::rectangleSelectOn);
     connect(mLassoButton, &QToolButton::clicked, this, &ToolBoxWidget::lassoOn);
+    connect(mLassoFillButton, &QToolButton::clicked, this, &ToolBoxWidget::lassoFillOn);
+    connect(mLassoEraseButton, &QToolButton::clicked, this, &ToolBoxWidget::lassoEraseOn);
     setMinimumSize(mFlowlayout->minimumSize());
 }
 
@@ -294,21 +313,40 @@ void ToolBoxWidget::selectOn()
         connect(st, &SelectTool::shapeChanged, this, [this](int) { syncSelectButtons(); });
         mShapeConnected = true;
     }
-    const bool lasso = st && st->shape() != SelectTool::Shape::Rectangle;
-    toolOn(SELECT, lasso ? mLassoButton : ui->selectButton);
+    toolOn(SELECT, ui->selectButton);
     syncSelectButtons();
 }
 
 void ToolBoxWidget::rectangleSelectOn()
 {
-    if (SelectTool* st = selectToolOf(mEditor)) st->setShape(SelectTool::Shape::Rectangle);
+    if (SelectTool* st = selectToolOf(mEditor))
+    {
+        st->setAction(SelectTool::Action::Select);
+        st->setShape(SelectTool::Shape::Rectangle);
+    }
     selectOn();
 }
 
 void ToolBoxWidget::lassoOn()
 {
     SelectTool* st = selectToolOf(mEditor);
-    if (st && st->shape() == SelectTool::Shape::Rectangle) st->setShape(SelectTool::Shape::Lasso);
+    if (st)
+    {
+        st->setAction(SelectTool::Action::Select);
+        if (st->shape() == SelectTool::Shape::Rectangle) st->setShape(SelectTool::Shape::Lasso);
+    }
+    selectOn();
+}
+
+void ToolBoxWidget::lassoFillOn()
+{
+    if (SelectTool* st = selectToolOf(mEditor)) st->setAction(SelectTool::Action::Fill);
+    selectOn();
+}
+
+void ToolBoxWidget::lassoEraseOn()
+{
+    if (SelectTool* st = selectToolOf(mEditor)) st->setAction(SelectTool::Action::Erase);
     selectOn();
 }
 
@@ -316,7 +354,9 @@ void ToolBoxWidget::syncSelectButtons()
 {
     SelectTool* st = selectToolOf(mEditor);
     if (!st || mEditor->tools()->currentTool()->type() != SELECT) return;
-    if (st->shape() != SelectTool::Shape::Rectangle) mLassoButton->setChecked(true);
+    if (st->action() == SelectTool::Action::Fill) mLassoFillButton->setChecked(true);
+    else if (st->action() == SelectTool::Action::Erase) mLassoEraseButton->setChecked(true);
+    else if (st->shape() != SelectTool::Shape::Rectangle) mLassoButton->setChecked(true);
     else ui->selectButton->setChecked(true);
 }
 
@@ -370,6 +410,8 @@ void ToolBoxWidget::deselectAllTools()
     ui->eraserButton->setChecked(false);
     ui->selectButton->setChecked(false);
     if (mLassoButton) mLassoButton->setChecked(false);
+    if (mLassoFillButton) mLassoFillButton->setChecked(false);
+    if (mLassoEraseButton) mLassoEraseButton->setChecked(false);
     ui->moveButton->setChecked(false);
     ui->handButton->setChecked(false);
     ui->penButton->setChecked(false);

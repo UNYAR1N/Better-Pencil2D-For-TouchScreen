@@ -9,7 +9,7 @@ namespace PaintedIcons
 {
     enum Glyph {
         Plus, VectorLayer, Folder, Duplicate, Lock, Trash,
-        Eye, EyeOff, ChevronRight, ChevronDown, Lasso, Polygon
+        Eye, EyeOff, ChevronRight, ChevronDown, Lasso, Polygon, LassoFill, LassoErase
     };
 
     QPixmap pixmap(Glyph glyph, const QColor& color, int size);

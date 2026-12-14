@@ -113,6 +113,32 @@ QPixmap pixmap(Glyph g, const QColor& color, int size)
         p.drawPath(l);
         break;
     }
+    case LassoFill:
+    case LassoErase: {
+        QPainterPath l;
+        l.moveTo(12, 4);
+        l.cubicTo(20, 3, 23, 11, 15, 14);
+        l.cubicTo(11, 16, 12, 18, 14, 19);
+        l.cubicTo(7, 20, 2, 15, 3, 10);
+        l.cubicTo(4, 6, 8, 4, 12, 4);
+        if (g == LassoFill)
+        {
+            QColor fill = color; fill.setAlpha(150);
+            p.setBrush(fill);
+            p.drawPath(l);
+        }
+        else
+        {
+            QPen dash(color, 1.9, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin);
+            dash.setDashPattern({2.2, 2.0});
+            p.setPen(dash);
+            p.drawPath(l);
+            p.setPen(QPen(color, 1.9, Qt::SolidLine, Qt::RoundCap));
+            p.drawLine(QPointF(8, 8), QPointF(16, 15));
+            p.drawLine(QPointF(16, 8), QPointF(8, 15));
+        }
+        break;
+    }
     case Polygon: {
         QPen dash(color, 1.9, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin);
         dash.setDashPattern({2.2, 2.0});

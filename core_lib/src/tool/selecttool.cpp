@@ -26,6 +26,9 @@ GNU General Public License for more details.
 #include "toolmanager.h"
 #include "selectionmanager.h"
 #include "undoredomanager.h"
+#include "layerbitmap.h"
+#include "bitmapimage.h"
+#include "colormanager.h"
 
 SelectTool::SelectTool(QObject* parent) : TransformTool(parent)
 {
@@ -154,7 +157,7 @@ void SelectTool::pointerPressEvent(PointerEvent* event)
 
     // start a new lasso unless the person grabs the handles / inside of the current selection
     const bool modifierLasso = event->modifiers() & (Qt::ShiftModifier | Qt::ControlModifier); // add / subtract always draws
-    if (lassoApplies(currentLayer) && (modifierLasso || !(selectMan->somethingSelected() && mMoveMode != MoveMode::NONE)))
+    if (lassoApplies(currentLayer) && (mAction != Action::Select || modifierLasso || !(selectMan->somethingSelected() && mMoveMode != MoveMode::NONE)))
     {
         startLasso(mPressPoint, event->modifiers());
         mScribbleArea->updateFrame();
@@ -400,6 +403,51 @@ void SelectTool::setShape(Shape shape)
     emit shapeChanged(static_cast<int>(shape));
 }
 
+void SelectTool::setAction(Action action)
+{
+    if (mAction == action) { return; }
+    cancelLasso();
+    mAction = action;
+    if (action != Action::Select && mShape == Shape::Rectangle)
+    {
+        setShape(Shape::Lasso);          // painting needs a free shape; this also emits shapeChanged
+        return;
+    }
+    emit shapeChanged(static_cast<int>(mShape));
+}
+
+void SelectTool::applyLassoPaint(const QPolygonF& points)
+{
+    Layer* layer = mEditor->layers()->currentLayer();
+    if (layer == nullptr || layer->type() != Layer::BITMAP || !layer->isPaintable()) { return; }
+    auto* bitmapLayer = static_cast<LayerBitmap*>(layer);
+    const int frame = mEditor->currentFrame();
+
+    if (mAction == Action::Fill) { mScribbleArea->handleDrawingOnEmptyFrame(); }
+    BitmapImage* image = bitmapLayer->getLastBitmapImageAtFrame(frame);
+    if (image == nullptr) { return; }
+
+    QPainterPath path;
+    path.setFillRule(Qt::WindingFill);
+    path.addPolygon(points);
+    path.closeSubpath();
+
+    const auto saveState = mEditor->undoRedo()->createState(UndoRedoRecordType::KEYFRAME_MODIFY);
+    mEditor->backup(mEditor->layers()->currentLayerIndex(), frame, typeName());   // legacy undo system
+    if (mAction == Action::Fill)
+    {
+        image->drawPath(path, QPen(Qt::NoPen), QBrush(mEditor->color()->frontColor()),
+                        QPainter::CompositionMode_SourceOver, true);
+    }
+    else
+    {
+        image->drawPath(path, QPen(Qt::NoPen), QBrush(Qt::black),
+                        QPainter::CompositionMode_Clear, true);
+    }
+    mEditor->undoRedo()->record(saveState, typeName());
+    mEditor->setModified(mEditor->layers()->currentLayerIndex(), frame);
+}
+
 void SelectTool::clearToolData()
 {
     cancelLasso();
@@ -437,6 +485,7 @@ QPainterPath SelectTool::committedSelectionPath()
 
 void SelectTool::startLasso(const QPointF& pos, Qt::KeyboardModifiers modifiers)
 {
+    if (mAction != Action::Select) { modifiers = Qt::NoModifier; }   // fill / erase always start fresh
     mLassoOp = (modifiers & Qt::ControlModifier) ? LassoOp::Subtract
              : (modifiers & Qt::ShiftModifier)   ? LassoOp::Add
                                                  : LassoOp::Replace;
@@ -493,6 +542,17 @@ void SelectTool::finishLasso()
     mPolygonOpen = false;
     mLassoPoints.clear();
     if (!wasOpen) { return; }
+
+    if (mAction != Action::Select)
+    {
+        mEditor->deselectAll();          // the preview outline goes away, nothing stays selected
+        if (points.size() >= 3) { applyLassoPaint(points); }
+        mStartMoveMode = MoveMode::NONE;
+        mMoveMode = MoveMode::NONE;
+        mScribbleArea->updateToolCursor();
+        mScribbleArea->updateFrame();
+        return;
+    }
 
     if (points.size() < 3)
     {
