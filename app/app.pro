@@ -122,6 +122,7 @@ HEADERS += \
     src/colorpalettewidget.h \
     src/colorwheel.h \
     src/layerpanel.h \
+    src/lassomodebar.h \
     src/brushpanel.h \
     src/paintedicons.h \
     src/timeline.h \
@@ -183,6 +184,7 @@ SOURCES += \
     src/colorpalettewidget.cpp \
     src/colorwheel.cpp \
     src/layerpanel.cpp \
+    src/lassomodebar.cpp \
     src/brushpanel.cpp \
     src/paintedicons.cpp \
     src/timeline.cpp \

@@ -704,6 +704,8 @@ QDomElement Layer::createBaseDomElement(QDomDocument& doc) const
     if (mBlendMode != QPainter::CompositionMode_SourceOver) layerTag.setAttribute("blendMode", static_cast<int>(mBlendMode));
     if (mGroupId >= 0) { layerTag.setAttribute("groupId", mGroupId); layerTag.setAttribute("groupName", mGroupName); }
     if (mLocked) layerTag.setAttribute("locked", 1);
+    if (mAlphaLocked) layerTag.setAttribute("alphaLock", 1);
+    if (mClipped) layerTag.setAttribute("clipped", 1);
     return layerTag;
 }
 
@@ -721,4 +723,6 @@ void Layer::loadBaseDomElement(const QDomElement& elem)
     setGroupId(elem.attribute("groupId", "-1").toInt());
     setGroupName(elem.attribute("groupName"));
     setLocked(elem.attribute("locked", "0").toInt());
+    setAlphaLocked(elem.attribute("alphaLock", "0").toInt());
+    setClipped(elem.attribute("clipped", "0").toInt());
 }

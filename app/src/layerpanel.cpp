@@ -11,6 +11,10 @@
 #include <QVBoxLayout>
 #include <QInputDialog>
 #include <QApplication>
+#include <QTimer>
+#include <QMenu>
+#include <QMessageBox>
+#include <QLineEdit>
 #include <QPalette>
 
 #include "paintedicons.h"
@@ -21,6 +25,8 @@
 #include "bitmapimage.h"
 #include "layermanager.h"
 #include "object.h"
+#include "layercamera.h"
+#include "keyframe.h"
 
 static const int ROW_HEIGHT = 46;          // large enough for fingers
 static const int THUMB = 36;
@@ -119,8 +125,33 @@ void LayerPanel::initUI()
     bar->addStretch(1);
     v->addLayout(bar);
 
+    auto* bar2 = new QHBoxLayout;
+    auto* up = flatButton(PaintedIcons::ArrowUp, tr("Move layer up"), root);
+    auto* down = flatButton(PaintedIcons::ArrowDown, tr("Move layer down"), root);
+    mAlphaButton = flatButton(PaintedIcons::AlphaLock, tr("Alpha lock (paint only where pixels exist)"), root);
+    mClipButton = flatButton(PaintedIcons::Clip, tr("Clip to layer below"), root);
+    auto* merge = flatButton(PaintedIcons::MergeDown, tr("Merge down"), root);
+    for (auto* b : {up, down, mAlphaButton, mClipButton, merge}) bar2->addWidget(b);
+    mAlphaButton->setCheckable(true);
+    mClipButton->setCheckable(true);
+    mLockButton->setCheckable(true);
+    bar2->addStretch(1);
+    v->addLayout(bar2);
+
     mList = new LayerListWidget(root);
+    mList->setContextMenuPolicy(Qt::CustomContextMenu);
     v->addWidget(mList, 1);
+    mRebuildTimer = new QTimer(this);
+    mRebuildTimer->setSingleShot(true);
+    mRebuildTimer->setInterval(30);
+    connect(mRebuildTimer, &QTimer::timeout, this, &LayerPanel::doRebuild);
+    connect(up, &QToolButton::clicked, this, [this]() { onMoveStep(+1); });
+    connect(down, &QToolButton::clicked, this, [this]() { onMoveStep(-1); });
+    connect(mAlphaButton, &QToolButton::clicked, this, &LayerPanel::onToggleAlphaLock);
+    connect(mClipButton, &QToolButton::clicked, this, &LayerPanel::onToggleClip);
+    connect(merge, &QToolButton::clicked, this, &LayerPanel::onMergeDown);
+    connect(mList, &QListWidget::customContextMenuRequested, this, &LayerPanel::showContextMenu);
+    connect(mList, &QListWidget::itemDoubleClicked, this, [this]() { onRename(); });
     setWidget(root);
 
     connect(addBmp, &QToolButton::clicked, this, &LayerPanel::newBitmapLayer);
@@ -138,7 +169,60 @@ void LayerPanel::initUI()
 void LayerPanel::updateUI()
 {
     if (editor() == nullptr || editor()->object() == nullptr) return;
+    if (mSelfChange) { syncControls(); return; }     // selection came from this panel: rows are already right
     rebuild();
+}
+
+void LayerPanel::invalidateCanvas()
+{
+    editor()->getScribbleArea()->onObjectLoaded();
+    editor()->updateFrame();
+}
+
+QPixmap LayerPanel::makeThumbnail(Layer* layer)
+{
+    // thumbnail shows the camera frame (what will be exported), not the raw image bounds
+    QRectF view(0, 0, 800, 600);
+    LayerCamera* cam = editor()->layers()->getCameraLayerBelow(editor()->layers()->currentLayerIndex());
+    if (cam == nullptr) cam = static_cast<LayerCamera*>(editor()->layers()->getLastCameraLayer());
+    if (cam) view = QRectF(cam->getViewRect());
+    if (view.isEmpty()) view = QRectF(0, 0, 800, 600);
+
+    const qreal dpr = qApp->devicePixelRatio();
+    const int h = THUMB;
+    const int w = qBound(24, qRound(h * view.width() / view.height()), 64);
+    QPixmap pm(QSize(w, h) * dpr);
+    pm.setDevicePixelRatio(dpr);
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setClipRect(QRect(0, 0, w, h));
+    for (int y = 0; y < h; y += 6)
+        for (int x = 0; x < w; x += 6)
+            p.fillRect(x, y, 6, 6, ((x + y) / 6) % 2 ? QColor(188, 188, 188) : QColor(236, 236, 236));
+    if (layer->type() == Layer::BITMAP)
+    {
+        auto* bl = static_cast<LayerBitmap*>(layer);
+        BitmapImage* img = bl->getLastBitmapImageAtFrame(editor()->currentFrame());
+        if (img && !img->image()->isNull())
+        {
+            const qreal sc = qMin(w / view.width(), h / view.height());
+            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+            p.translate(w / 2.0, h / 2.0);
+            p.scale(sc, sc);
+            p.translate(-view.center());
+            p.drawImage(img->topLeft(), *img->image());
+        }
+    }
+    else
+    {
+        p.setPen(QColor(70, 70, 70));
+        p.drawText(QRect(0, 0, w, h), Qt::AlignCenter,
+                   layer->type() == Layer::VECTOR ? "VEC" : layer->type() == Layer::SOUND ? "SND" : "CAM");
+    }
+    p.setPen(QColor(90, 90, 96));
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRect(0, 0, w - 1, h - 1));
+    return pm;
 }
 
 QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
@@ -154,40 +238,22 @@ QWidget* LayerPanel::makeLayerRow(Layer* layer, int layerIndex, bool inGroup)
         if (!l) return;
         l->switchVisibility();
         editor()->layers()->notifyLayerChanged(l);
-        editor()->getScribbleArea()->onObjectLoaded();
-    editor()->updateFrame();
+        invalidateCanvas();
         rebuild();
     });
     h->addWidget(eye);
 
     auto* thumb = new QLabel(w);
-    thumb->setFixedSize(THUMB, THUMB);
-    QPixmap pm(THUMB, THUMB);
-    // checkerboard
-    {
-        QPainter p(&pm);
-        for (int y = 0; y < THUMB; y += 6)
-            for (int x = 0; x < THUMB; x += 6)
-                p.fillRect(x, y, 6, 6, ((x + y) / 6) % 2 ? QColor(200, 200, 200) : QColor(245, 245, 245));
-        if (layer->type() == Layer::BITMAP) {
-            auto* bl = static_cast<LayerBitmap*>(layer);
-            BitmapImage* img = bl->getLastBitmapImageAtFrame(editor()->currentFrame());
-            if (img && !img->image()->isNull()) {
-                QImage s = img->image()->scaled(THUMB, THUMB, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-                p.drawImage((THUMB - s.width()) / 2, (THUMB - s.height()) / 2, s);
-            }
-        } else {
-            p.setPen(QColor(90, 90, 90));
-            p.drawText(QRect(0, 0, THUMB, THUMB), Qt::AlignCenter,
-                       layer->type() == Layer::VECTOR ? "VEC" : layer->type() == Layer::SOUND ? "SND" : "CAM");
-        }
-    }
+    QPixmap pm = makeThumbnail(layer);
+    thumb->setFixedSize(pm.size() / pm.devicePixelRatio());
     thumb->setPixmap(pm);
     h->addWidget(thumb);
 
     QString txt = layer->name();
     if (layer->opacity() < 0.995) txt += QString("  (%1%)").arg(qRound(layer->opacity() * 100));
     if (layer->blendMode() != QPainter::CompositionMode_SourceOver) txt += tr("  [blend]");
+    if (layer->isClipped()) txt = tr("-> ") + txt;
+    if (layer->isAlphaLocked()) txt += tr("  [A]");
     auto* name = new QLabel(txt, w);
     name->setAttribute(Qt::WA_TransparentForMouseEvents);
     h->addWidget(name, 1);
@@ -245,7 +311,13 @@ void LayerPanel::setGroupVisible(int groupId, bool visible)
 
 void LayerPanel::rebuild()
 {
-    if (mRebuilding || mList == nullptr) return;
+    if (mRebuildTimer == nullptr) { doRebuild(); return; }
+    mRebuildTimer->start();     // coalesce bursts (scrubbing, several signals) and leave the current signal first
+}
+
+void LayerPanel::doRebuild()
+{
+    if (mRebuilding || mList == nullptr || editor() == nullptr || editor()->object() == nullptr) return;
     mRebuilding = true;
     Object* o = editor()->object();
     mList->clear();
@@ -296,6 +368,10 @@ void LayerPanel::syncControls()
     mBlend->setEnabled(paintable);
     mOpacity->setEnabled(paintable);
     mLockButton->setChecked(l->isLocked());
+    mAlphaButton->setChecked(l->isAlphaLocked());
+    mAlphaButton->setEnabled(l->type() == Layer::BITMAP);
+    mClipButton->setChecked(l->isClipped());
+    mClipButton->setEnabled(l->type() == Layer::BITMAP);
 }
 
 void LayerPanel::onRowChanged(int row)
@@ -303,7 +379,10 @@ void LayerPanel::onRowChanged(int row)
     if (mRebuilding || row < 0 || row >= mEntries.size()) return;
     const Entry& e = mEntries[row];
     if (e.isGroup) return;
+    if (editor()->layers()->currentLayerIndex() == e.layerIndex) { syncControls(); return; }
+    mSelfChange = true;
     editor()->layers()->setCurrentLayer(e.layerIndex);
+    mSelfChange = false;
     syncControls();
 }
 
@@ -313,8 +392,7 @@ void LayerPanel::onBlendChanged(int comboIndex)
     if (!l) return;
     l->setBlendMode(static_cast<QPainter::CompositionMode>(mBlend->itemData(comboIndex).toInt()));
     editor()->layers()->notifyLayerChanged(l);
-    editor()->getScribbleArea()->onObjectLoaded();
-    editor()->updateFrame();
+    invalidateCanvas();
     rebuild();
 }
 
@@ -420,4 +498,183 @@ void LayerPanel::onRowDropped(int fromRow, int toRow)
     editor()->getScribbleArea()->onObjectLoaded();
     editor()->updateFrame();
     rebuild();
+}
+
+void LayerPanel::onToggleAlphaLock()
+{
+    Layer* l = editor()->layers()->currentLayer();
+    if (!l || l->type() != Layer::BITMAP) { syncControls(); return; }
+    l->setAlphaLocked(!l->isAlphaLocked());
+    rebuild();
+}
+
+void LayerPanel::onToggleClip()
+{
+    Layer* l = editor()->layers()->currentLayer();
+    if (!l || l->type() != Layer::BITMAP) { syncControls(); return; }
+    l->setClipped(!l->isClipped());
+    editor()->layers()->notifyLayerChanged(l);
+    invalidateCanvas();
+    rebuild();
+}
+
+void LayerPanel::onRename()
+{
+    Layer* l = editor()->layers()->currentLayer();
+    if (!l) return;
+    bool ok = false;
+    QString name = QInputDialog::getText(this, tr("Rename layer"), tr("Layer name:"), QLineEdit::Normal, l->name(), &ok);
+    if (!ok || name.isEmpty()) return;
+    editor()->layers()->renameLayer(l, name);
+    rebuild();
+}
+
+void LayerPanel::onRemoveFromFolder()
+{
+    Layer* l = editor()->layers()->currentLayer();
+    if (!l) return;
+    l->setGroupId(-1);
+    l->setGroupName(QString());
+    invalidateCanvas();
+    rebuild();
+}
+
+void LayerPanel::onMoveStep(int direction)
+{
+    Object* o = editor()->object();
+    const int from = editor()->layers()->currentLayerIndex();
+    const int to = from + direction;
+    if (to < 0 || to >= o->getLayerCount()) return;
+    Layer* moving = o->getLayer(from);
+    Layer* other = o->getLayer(to);
+    if (moving->type() == Layer::CAMERA) return;
+
+    const int oldGroup = moving->groupId();
+    const QString oldName = moving->groupName();
+    editor()->swapLayers(from, to);
+    if (o->getLayer(to) != moving) return;     // refused
+    editor()->layers()->setCurrentLayer(moving);
+
+    // keep every folder one contiguous block
+    auto contiguous = [o](int g) {
+        int first = -1, last = -1, n = 0;
+        for (int i = 0; i < o->getLayerCount(); ++i)
+            if (o->getLayer(i)->groupId() == g) { if (first < 0) first = i; last = i; ++n; }
+        return n == 0 || last - first + 1 == n;
+    };
+    if (oldGroup >= 0 && !contiguous(oldGroup))
+    {
+        // stepped out of its folder: the layer now sits next to the folder, not in it
+        moving->setGroupId(-1);
+        moving->setGroupName(QString());
+    }
+    const int og = other->groupId();
+    if (og >= 0 && og != oldGroup && moving->groupId() < 0)
+    {
+        // stepped over the border into another folder: adopt it only if it landed strictly inside
+        int first = -1, last = -1;
+        for (int i = 0; i < o->getLayerCount(); ++i)
+            if (o->getLayer(i)->groupId() == og) { if (first < 0) first = i; last = i; }
+        if (to > first && to < last) { moving->setGroupId(og); moving->setGroupName(other->groupName()); }
+    }
+    Q_UNUSED(oldName)
+    invalidateCanvas();
+    rebuild();
+}
+
+void LayerPanel::onMergeDown()
+{
+    Object* o = editor()->object();
+    const int idx = editor()->layers()->currentLayerIndex();
+    if (idx <= 0) return;
+    Layer* upper = o->getLayer(idx);
+    Layer* lower = o->getLayer(idx - 1);
+    if (upper->type() != Layer::BITMAP || lower->type() != Layer::BITMAP)
+    {
+        QMessageBox::information(this, tr("Merge down"), tr("Merge down works between two bitmap layers."));
+        return;
+    }
+    if (QMessageBox::question(this, tr("Merge down"),
+            tr("Merge \"%1\" into \"%2\"? This cannot be undone.").arg(upper->name(), lower->name())) != QMessageBox::Yes)
+        return;
+
+    auto* up = static_cast<LayerBitmap*>(upper);
+    auto* lo = static_cast<LayerBitmap*>(lower);
+    QList<int> frames;
+    upper->foreachKeyFrame([&frames](KeyFrame* k) { frames.append(k->pos()); });
+    const int alpha = qRound(upper->opacity() * 255);
+    for (int pos : frames)
+    {
+        BitmapImage* src = up->getBitmapImageAtFrame(pos);
+        if (!src) continue;
+        src->loadFile();
+        BitmapImage* dst = lo->getBitmapImageAtFrame(pos);
+        if (!dst)
+        {
+            BitmapImage* last = lo->getLastBitmapImageAtFrame(pos);
+            BitmapImage* copy = last ? last->clone() : new BitmapImage;
+            copy->setPos(pos);
+            lo->addKeyFrame(pos, copy);
+            dst = lo->getBitmapImageAtFrame(pos);
+            if (!dst) continue;
+        }
+        dst->loadFile();
+        BitmapImage tmp = *src;
+        if (alpha < 255 && !tmp.image()->isNull())
+        {
+            QPainter p(tmp.image());
+            p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            p.fillRect(tmp.image()->rect(), QColor(0, 0, 0, alpha));
+        }
+        dst->paste(&tmp, upper->blendMode());
+        dst->modification();
+    }
+    editor()->layers()->deleteLayer(idx);     // the merged layer is gone (no second confirmation)
+    invalidateCanvas();
+    rebuild();
+}
+
+void LayerPanel::showContextMenu(const QPoint& pos)
+{
+    QListWidgetItem* it = mList->itemAt(pos);
+    if (!it) return;
+    int row = mList->row(it);
+    if (row < 0 || row >= mEntries.size() || mEntries[row].isGroup) return;
+    if (editor()->layers()->currentLayerIndex() != mEntries[row].layerIndex)
+        editor()->layers()->setCurrentLayer(mEntries[row].layerIndex);
+    Layer* l = editor()->layers()->currentLayer();
+    if (!l) return;
+
+    QMenu menu(this);
+    QAction* rename = menu.addAction(tr("Rename..."));
+    QAction* dup = menu.addAction(tr("Duplicate"));
+    QAction* merge = menu.addAction(tr("Merge down"));
+    menu.addSeparator();
+    QAction* clip = menu.addAction(tr("Clip to layer below"));
+    clip->setCheckable(true); clip->setChecked(l->isClipped());
+    QAction* alpha = menu.addAction(tr("Alpha lock"));
+    alpha->setCheckable(true); alpha->setChecked(l->isAlphaLocked());
+    QAction* lock = menu.addAction(tr("Lock"));
+    lock->setCheckable(true); lock->setChecked(l->isLocked());
+    menu.addSeparator();
+    QAction* up = menu.addAction(tr("Move up"));
+    QAction* down = menu.addAction(tr("Move down"));
+    QAction* out = l->groupId() >= 0 ? menu.addAction(tr("Remove from folder")) : nullptr;
+    menu.addSeparator();
+    QAction* del = menu.addAction(tr("Delete"));
+    const bool bitmap = l->type() == Layer::BITMAP;
+    clip->setEnabled(bitmap); alpha->setEnabled(bitmap); merge->setEnabled(bitmap);
+
+    QAction* r = menu.exec(mList->viewport()->mapToGlobal(pos));
+    if (!r) return;
+    if (r == rename) onRename();
+    else if (r == dup) emit duplicateLayerClick();
+    else if (r == merge) onMergeDown();
+    else if (r == clip) onToggleClip();
+    else if (r == alpha) onToggleAlphaLock();
+    else if (r == lock) onToggleLock();
+    else if (r == up) onMoveStep(+1);
+    else if (r == down) onMoveStep(-1);
+    else if (out && r == out) onRemoveFromFolder();
+    else if (r == del) emit deleteCurrentLayerClick();
 }

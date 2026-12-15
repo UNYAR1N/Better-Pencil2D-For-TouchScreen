@@ -65,6 +65,10 @@ public:
     void setGroupId(int g) { mGroupId = g; }
     QString groupName() const { return mGroupName; }
     void setGroupName(const QString& n) { mGroupName = n; }
+    bool isAlphaLocked() const { return mAlphaLocked; }   // only paint where pixels already exist
+    void setAlphaLocked(bool b) { mAlphaLocked = b; }
+    bool isClipped() const { return mClipped; }           // clipped to the layer below
+    void setClipped(bool b) { mClipped = b; }
     bool isLocked() const { return mLocked; }
     void setLocked(bool b) { mLocked = b; }
 
@@ -201,6 +205,8 @@ private:
     int        mGroupId = -1;
     QString    mGroupName;
     bool       mLocked = false;
+    bool       mAlphaLocked = false;
+    bool       mClipped = false;
 
     std::map<int, KeyFrame*, std::greater<int>> mKeyFrames;
 

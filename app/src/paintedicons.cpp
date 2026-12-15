@@ -65,6 +65,44 @@ QPixmap pixmap(Glyph g, const QColor& color, int size)
         p.drawPath(s);
         break;
     }
+    case AlphaLock:
+        p.drawRect(QRectF(4, 4, 16, 16));
+        p.drawLine(QPointF(4, 12), QPointF(20, 12));
+        p.drawLine(QPointF(12, 4), QPointF(12, 20));
+        break;
+    case Clip: {
+        p.drawRect(QRectF(4, 13, 16, 7));
+        QPainterPath a;
+        a.moveTo(8, 4); a.lineTo(8, 9); a.lineTo(15, 9);
+        p.drawPath(a);
+        p.drawLine(QPointF(13, 7), QPointF(15, 9));
+        p.drawLine(QPointF(13, 11), QPointF(15, 9));
+        break;
+    }
+    case MergeDown:
+        p.drawRect(QRectF(4, 3, 16, 6));
+        p.drawRect(QRectF(4, 15, 16, 6));
+        p.drawLine(QPointF(12, 10), QPointF(12, 14));
+        p.drawLine(QPointF(9, 12), QPointF(12, 14));
+        p.drawLine(QPointF(15, 12), QPointF(12, 14));
+        break;
+    case ArrowUp:
+        p.drawLine(QPointF(12, 20), QPointF(12, 5));
+        p.drawLine(QPointF(6, 11), QPointF(12, 5));
+        p.drawLine(QPointF(18, 11), QPointF(12, 5));
+        break;
+    case ArrowDown:
+        p.drawLine(QPointF(12, 4), QPointF(12, 19));
+        p.drawLine(QPointF(6, 13), QPointF(12, 19));
+        p.drawLine(QPointF(18, 13), QPointF(12, 19));
+        break;
+    case Select: {
+        QPen dp = p.pen();
+        dp.setStyle(Qt::DashLine);
+        p.setPen(dp);
+        p.drawRect(QRectF(4, 5, 16, 14));
+        break;
+    }
     case Trash:
         p.drawLine(QPointF(4, 7), QPointF(20, 7));
         p.drawLine(QPointF(9, 7), QPointF(9, 4));

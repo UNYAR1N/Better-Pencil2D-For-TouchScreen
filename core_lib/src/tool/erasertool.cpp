@@ -157,16 +157,17 @@ void EraserTool::paintAt(QPointF point)
     Layer* layer = mEditor->layers()->currentLayer();
     if (layer->type() == Layer::BITMAP)
     {
-        qreal pressure = (mSettings.pressureEnabled()) ? mCurrentPressure : 1.0;
-        qreal opacity = (mSettings.pressureEnabled()) ? (mCurrentPressure * 0.5) : 1.0;
+        // Mouse / finger input has no real pressure (the smoothed value ramps up from 0 at the start of a stroke,
+        // which made quick strokes erase almost nothing). Only a pen drives size and strength, never below a floor.
+        const bool penPressure = mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet;
+        qreal pressure = penPressure ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
+        qreal opacity = penPressure ? qBound<qreal>(0.5, 0.4 + mCurrentPressure * 0.6, 1.0) : 1.0;
         qreal brushWidth = mSettings.width() * pressure;
         mCurrentWidth = brushWidth;
 
-        mScribbleArea->drawBrush(point,
+        mScribbleArea->drawEraserDab(point,
                                  brushWidth,
                                  mSettings.feather(),
-                                 QColor(255, 255, 255, 255),
-                                 QPainter::CompositionMode_SourceOver,
                                  opacity,
                                  mSettings.featherEnabled(),
                                  mSettings.AntiAliasingEnabled() == ON);
@@ -182,8 +183,11 @@ void EraserTool::drawStroke()
 
     if (layer->type() == Layer::BITMAP)
     {
-        qreal pressure = (mSettings.pressureEnabled()) ? mCurrentPressure : 1.0;
-        qreal opacity = (mSettings.pressureEnabled()) ? (mCurrentPressure * 0.5) : 1.0;
+        // Mouse / finger input has no real pressure (the smoothed value ramps up from 0 at the start of a stroke,
+        // which made quick strokes erase almost nothing). Only a pen drives size and strength, never below a floor.
+        const bool penPressure = mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet;
+        qreal pressure = penPressure ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
+        qreal opacity = penPressure ? qBound<qreal>(0.5, 0.4 + mCurrentPressure * 0.6, 1.0) : 1.0;
         qreal brushWidth = mSettings.width() * pressure;
         mCurrentWidth = brushWidth;
 
@@ -202,11 +206,9 @@ void EraserTool::drawStroke()
         {
             QPointF point = mLastBrushPoint + (i + 1) * brushStep * (getCurrentPoint() - mLastBrushPoint) / distance;
 
-            mScribbleArea->drawBrush(point,
+            mScribbleArea->drawEraserDab(point,
                                      brushWidth,
                                      mSettings.feather(),
-                                     Qt::white,
-                                     QPainter::CompositionMode_SourceOver,
                                      opacity,
                                      mSettings.featherEnabled(),
                                      mSettings.AntiAliasingEnabled() == ON);

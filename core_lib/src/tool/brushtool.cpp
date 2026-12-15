@@ -167,8 +167,8 @@ void BrushTool::paintAt(QPointF point)
     Layer* layer = mEditor->layers()->currentLayer();
     if (layer->type() == Layer::BITMAP)
     {
-        qreal pressure = (mSettings.pressureEnabled()) ? mCurrentPressure : 1.0;
-        qreal opacity = (mSettings.pressureEnabled()) ? (mCurrentPressure * 0.5) : 1.0;
+        qreal pressure = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
+        qreal opacity = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.25, mCurrentPressure * 0.5) : 1.0;
         qreal brushWidth = mSettings.width() * pressure;
         mCurrentWidth = brushWidth;
         mScribbleArea->drawBrush(point,
@@ -190,8 +190,8 @@ void BrushTool::drawStroke()
 
     if (layer->type() == Layer::BITMAP)
     {
-        qreal pressure = (mSettings.pressureEnabled()) ? mCurrentPressure : 1.0;
-        qreal opacity = (mSettings.pressureEnabled()) ? (mCurrentPressure * 0.5) : 1.0;
+        qreal pressure = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
+        qreal opacity = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.25, mCurrentPressure * 0.5) : 1.0;
         qreal brushWidth = mSettings.width() * pressure;
         mCurrentWidth = brushWidth;
 
@@ -239,7 +239,7 @@ void BrushTool::drawStroke()
     }
     else if (layer->type() == Layer::VECTOR)
     {
-        qreal pressure = (mSettings.pressureEnabled()) ? mCurrentPressure : 1;
+        qreal pressure = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
         qreal brushWidth = mSettings.width() * pressure;
 
         QPen pen(mEditor->color()->frontColor(),

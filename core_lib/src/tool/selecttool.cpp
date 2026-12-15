@@ -437,7 +437,7 @@ void SelectTool::applyLassoPaint(const QPolygonF& points)
     if (mAction == Action::Fill)
     {
         image->drawPath(path, QPen(Qt::NoPen), QBrush(mEditor->color()->frontColor()),
-                        QPainter::CompositionMode_SourceOver, true);
+                        layer->isAlphaLocked() ? QPainter::CompositionMode_SourceAtop : QPainter::CompositionMode_SourceOver, true);
     }
     else
     {

@@ -43,6 +43,9 @@ void CanvasPainter::reset()
     mPreLayersPixmap = QPixmap(mCanvas.size());
     mCurrentLayerPixmap = QPixmap(mCanvas.size());
     mOnionSkinPixmap = QPixmap(mCanvas.size());
+    mClipPixmap = QPixmap(mCanvas.size());
+    mClipPixmap.fill(Qt::transparent);
+    mClipPixmap.setDevicePixelRatio(mCanvas.devicePixelRatioF());
     mPreLayersPixmap.fill(Qt::transparent);
     mCanvas.fill(Qt::transparent);
     mCurrentLayerPixmap.fill(Qt::transparent);
@@ -106,6 +109,18 @@ void CanvasPainter::paintCached(const QRect& blitRect)
 
     paintCurrentFrame(mainPainter, blitRect, mCurrentLayerIndex, mCurrentLayerIndex);
 
+    if (hasBlendedLayers(mCurrentLayerIndex + 1, mObject->getLayerCount() - 1))
+    {
+        mainPainter.setWorldMatrixEnabled(true);
+        if (mOptions.eLayerVisibility != LayerVisibility::CURRENTONLY || mObject->getLayer(mCurrentLayerIndex)->type() == Layer::CAMERA)
+        {
+            paintCurrentFrame(mainPainter, blitRect, mCurrentLayerIndex + 1, mObject->getLayerCount() - 1);
+        }
+        mainPainter.setWorldMatrixEnabled(true);
+        mPostLayersPixmapCacheValid = false;     // the flattened copy is not used while blend modes are active
+        return;
+    }
+
     if (!mPostLayersPixmapCacheValid)
     {
         QPainter postLayerPainter;
@@ -118,6 +133,23 @@ void CanvasPainter::paintCached(const QRect& blitRect)
     mainPainter.setWorldMatrixEnabled(false);
     mainPainter.drawPixmap(mPointZero, mPostLayersPixmap);
     mainPainter.setWorldMatrixEnabled(true);
+}
+
+void CanvasPainter::setPaperPolygon(const QPolygonF& polygon)
+{
+    if (polygon == mPaperPolygon) { return; }
+    mPaperPolygon = polygon;
+    resetLayerCache();
+}
+
+bool CanvasPainter::hasBlendedLayers(int startLayer, int endLayer) const
+{
+    for (int i = startLayer; i <= endLayer; ++i)
+    {
+        Layer* l = mObject->getLayer(i);
+        if (l->visible() && l->blendMode() != QPainter::CompositionMode_SourceOver) { return true; }
+    }
+    return false;
 }
 
 void CanvasPainter::resetLayerCache()
@@ -146,6 +178,17 @@ void CanvasPainter::initializePainter(QPainter& painter, QPaintDevice& device, c
 
 void CanvasPainter::renderPreLayers(QPainter& painter, const QRect& blitRect)
 {
+    if (!mPaperPolygon.isEmpty())
+    {
+        painter.save();
+        painter.setWorldMatrixEnabled(false);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::white);
+        painter.drawPolygon(mPaperPolygon);
+        painter.restore();
+    }
+
     if (mOptions.eLayerVisibility != LayerVisibility::CURRENTONLY || mObject->getLayer(mCurrentLayerIndex)->type() == Layer::CAMERA)
     {
         paintCurrentFrame(painter, blitRect, 0, mCurrentLayerIndex - 1);
@@ -192,13 +235,26 @@ void CanvasPainter::paint(const QRect& blitRect)
 
     paintCurrentFrame(mainPainter, blitRect, mCurrentLayerIndex, mCurrentLayerIndex);
 
-    initializePainter(postLayerPainter, mPostLayersPixmap, blitRect);
-    renderPostLayers(postLayerPainter, blitRect);
-    postLayerPainter.end();
+    if (hasBlendedLayers(mCurrentLayerIndex + 1, mObject->getLayerCount() - 1))
+    {
+        // layers above that use a blend mode must see what is below them, so they cannot be flattened on their own
+        mainPainter.setWorldMatrixEnabled(true);
+        if (mOptions.eLayerVisibility != LayerVisibility::CURRENTONLY || mObject->getLayer(mCurrentLayerIndex)->type() == Layer::CAMERA)
+        {
+            paintCurrentFrame(mainPainter, blitRect, mCurrentLayerIndex + 1, mObject->getLayerCount() - 1);
+        }
+        mainPainter.setWorldMatrixEnabled(true);
+    }
+    else
+    {
+        initializePainter(postLayerPainter, mPostLayersPixmap, blitRect);
+        renderPostLayers(postLayerPainter, blitRect);
+        postLayerPainter.end();
 
-    mainPainter.setWorldMatrixEnabled(false);
-    mainPainter.drawPixmap(mPointZero, mPostLayersPixmap);
-    mainPainter.setWorldMatrixEnabled(true);
+        mainPainter.setWorldMatrixEnabled(false);
+        mainPainter.drawPixmap(mPointZero, mPostLayersPixmap);
+        mainPainter.setWorldMatrixEnabled(true);
+    }
 
     mPreLayersPixmapCacheValid = true;
     mPostLayersPixmapCacheValid = true;
@@ -330,7 +386,12 @@ void CanvasPainter::paintCurrentBitmapFrame(QPainter& painter, const QRect& blit
 
     if (isCurrentLayer && isDrawing)
     {
-        currentBitmapPainter.setCompositionMode(mOptions.cmBufferBlendMode);
+        QPainter::CompositionMode bufferMode = mOptions.cmBufferBlendMode;
+        if (layer->isAlphaLocked() && bufferMode == QPainter::CompositionMode_SourceOver)
+        {
+            bufferMode = QPainter::CompositionMode_SourceAtop;   // paint only where pixels already exist
+        }
+        currentBitmapPainter.setCompositionMode(bufferMode);
         const auto tiles = mTiledBuffer->tiles();
         for (const Tile* tile : tiles) {
             currentBitmapPainter.drawPixmap(tile->posF(), tile->pixmap());
@@ -343,7 +404,40 @@ void CanvasPainter::paintCurrentBitmapFrame(QPainter& painter, const QRect& blit
         paintTransformedSelection(currentBitmapPainter, paintedImage, mSelection);
     }
 
+    if (layer->isClipped()) { applyClipMask(currentBitmapPainter, layer, blitRect); }
+
     drawLayerPixmap(painter, layer);
+}
+
+void CanvasPainter::applyClipMask(QPainter& layerPainter, Layer* layer, const QRect& blitRect)
+{
+    // the base is the nearest bitmap layer below that is not clipped itself
+    int index = -1;
+    for (int i = 0; i < mObject->getLayerCount(); ++i) { if (mObject->getLayer(i) == layer) { index = i; break; } }
+    Layer* base = nullptr;
+    for (int j = index - 1; j >= 0; --j)
+    {
+        Layer* candidate = mObject->getLayer(j);
+        if (candidate->type() == Layer::BITMAP && !candidate->isClipped()) { base = candidate; break; }
+    }
+
+    layerPainter.setWorldMatrixEnabled(false);
+    layerPainter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+
+    BitmapImage* baseImage = base ? static_cast<LayerBitmap*>(base)->getLastBitmapImageAtFrame(mFrameNumber) : nullptr;
+    if (baseImage == nullptr)
+    {
+        layerPainter.fillRect(blitRect, Qt::transparent);     // nothing to clip to: nothing shows
+        return;
+    }
+    baseImage->loadFile();
+
+    QPainter clipPainter;
+    initializePainter(clipPainter, mClipPixmap, blitRect);
+    clipPainter.drawImage(baseImage->topLeft(), *baseImage->image());
+    clipPainter.end();
+
+    layerPainter.drawPixmap(mPointZero, mClipPixmap);
 }
 
 void CanvasPainter::paintCurrentVectorFrame(QPainter& painter, const QRect& blitRect, Layer* layer, bool isCurrentLayer)

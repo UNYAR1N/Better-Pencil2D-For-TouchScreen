@@ -27,6 +27,7 @@ GNU General Public License for more details.
 #include <QKeySequence>
 #include <QMetaMethod>
 #include <QTouchEvent>
+#include <QToolTip>
 #include <QMouseEvent>
 
 #include "basetool.h"
@@ -114,6 +115,14 @@ void ScribbleArea::setPaperMode(bool on)
     QSettings st("Pencil2D", "Pencil2D");
     st.setValue("PaperMode", on);
     update();
+}
+
+QPolygonF ScribbleArea::paperPolygon(int frame) const
+{
+    if (!mEditor || !mEditor->object()) { return QPolygonF(); }
+    LayerCamera* cam = mEditor->layers()->getCameraLayerBelow(mEditor->currentLayerIndex());
+    if (!cam) { return QPolygonF(); }
+    return Transform::mapToWorldPolygon(cam->getViewAtFrame(frame), mEditor->view()->getView(), cam->getViewRect());
 }
 
 void ScribbleArea::paintPaper(QPainter& painter, int frame)
@@ -460,6 +469,9 @@ bool ScribbleArea::event(QEvent *event)
     switch (event->type())
     {
     case QEvent::TouchBegin:
+        // A begin event means no finger was down before. Anything still tracked is left over from a lost release.
+        if (mTouchMode != TouchMode::Idle || mMouseInUse || mTabletInUse) { resetInputState(); }
+        // fall through
     case QEvent::TouchUpdate:
     case QEvent::TouchEnd:
     case QEvent::TouchCancel:
@@ -470,9 +482,9 @@ bool ScribbleArea::event(QEvent *event)
         break;
     }
 
-    if (event->type() == QEvent::WindowDeactivate)
+    if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::FocusOut || event->type() == QEvent::Hide)
     {
-        editor()->tools()->clearTemporaryTool();
+        resetInputState();
         processed = true;
     } else if (event->type() == QEvent::Enter)
     {
@@ -666,6 +678,12 @@ void ScribbleArea::wheelEvent(QWheelEvent* event)
 void ScribbleArea::tabletEvent(QTabletEvent *e)
 {
     PointerEvent event(e, mEditor->view()->mapScreenToCanvas(e->posF()));
+    mTabletLastEvent.restart();
+
+    if (event.eventType() == PointerEvent::Press && (mMouseInUse || mTouchMode == TouchMode::Drawing))
+    {
+        resetInputState();   // pen touches down: finish whatever was left running
+    }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     if (event.pointerType() == QPointingDevice::PointerType::Eraser)
@@ -751,6 +769,7 @@ void ScribbleArea::tabletEvent(QTabletEvent *e)
 
 void ScribbleArea::pointerPressEvent(PointerEvent* event)
 {
+    mLastPointerPos = event->viewportPos();
     bool isCameraLayer = mEditor->layers()->currentLayer()->type() == Layer::CAMERA;
     if ((currentTool()->type() != HAND || isCameraLayer) && (event->button() != Qt::RightButton) && (event->button() != Qt::MiddleButton || isCameraLayer))
     {
@@ -765,6 +784,13 @@ void ScribbleArea::pointerPressEvent(PointerEvent* event)
         }
     }
 
+    if (event->button() == Qt::LeftButton && isLockedForCurrentTool())
+    {
+        event->ignore();
+        QToolTip::showText(QCursor::pos(), tr("This layer is locked"), this);
+        return;
+    }
+
     if (event->buttons() & (Qt::MiddleButton | Qt::RightButton) &&
         editor()->tools()->setTemporaryTool(HAND, event->buttons()))
     {
@@ -775,8 +801,22 @@ void ScribbleArea::pointerPressEvent(PointerEvent* event)
     }
 }
 
+bool ScribbleArea::isLockedForCurrentTool() const
+{
+    Layer* layer = mEditor->layers()->currentLayer();
+    if (!layer || !layer->isLocked()) { return false; }
+    switch (currentTool()->type())
+    {
+    case PENCIL: case ERASER: case BRUSH: case PEN: case POLYLINE: case BUCKET: case SMUDGE: case MOVE:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void ScribbleArea::pointerMoveEvent(PointerEvent* event)
 {
+    mLastPointerPos = event->viewportPos();
     currentTool()->pointerMoveEvent(event);
 }
 
@@ -818,6 +858,10 @@ void ScribbleArea::tabletReleaseEventFired()
 void ScribbleArea::mousePressEvent(QMouseEvent* e)
 {
     if (shouldIgnoreTouchMouse(e)) { e->ignore(); return; }
+
+    // A press can only arrive when everything was released. If a flag still says otherwise, a release was lost.
+    if (mTabletInUse && mTabletLastEvent.isValid() && mTabletLastEvent.elapsed() > 1500) { resetInputState(); }
+    else if (mMouseInUse && !(e->buttons() & ~e->button())) { mMouseInUse = false; }
 
     if (mTabletInUse || (mMouseFilterTimer->isActive() && mTabletReleaseMillisAgo < MOUSE_FILTER_THRESHOLD))
     {
@@ -915,6 +959,11 @@ void ScribbleArea::paintBitmapBuffer()
         default: //nothing
             break;
         }
+        if (layer->isAlphaLocked() && cm == QPainter::CompositionMode_SourceOver)
+        {
+            cm = QPainter::CompositionMode_SourceAtop;   // alpha lock: only paint where pixels already exist
+        }
+
         targetImage->paste(&mTiledBuffer, cm);
     }
 
@@ -1242,6 +1291,7 @@ void ScribbleArea::prepCanvas(int frame)
     mCanvasPainter.setViewTransform(vm->getView(), vm->getViewInverse());
     mCanvasPainter.setTransformedSelection(sm->mySelectionRect().toRect(), sm->selectionTransform(), sm->selectionMask());
 
+    mCanvasPainter.setPaperPolygon(mPaperMode ? paperPolygon(frame) : QPolygonF());
     mCanvasPainter.setPaintSettings(object, mEditor->layers()->currentLayerIndex(), frame, &mTiledBuffer);
 }
 
@@ -1272,6 +1322,27 @@ void ScribbleArea::setGaussianGradient(QGradient &gradient, QColor color, qreal 
     gradient.setColorAt(0.0, QColor(r, g, b, mainColorAlpha - alphaAdded));
     gradient.setColorAt(1.0, QColor(r, g, b, 0));
     gradient.setColorAt(1.0 - (offset / 100.0), QColor(r, g, b, mainColorAlpha - alphaAdded));
+}
+
+void ScribbleArea::drawEraserDab(QPointF thePoint, qreal brushWidth, qreal feather, qreal opacity, bool usingFeather, bool useAA)
+{
+    // The core of an eraser dab must erase completely; feather only softens the rim.
+    QBrush brush;
+    if (usingFeather)
+    {
+        const qreal f = qBound<qreal>(0.0, feather / 100.0, 0.95);
+        const int a = qBound(0, qRound(255 * opacity), 255);
+        QRadialGradient radialGrad(thePoint, 0.5 * brushWidth);
+        radialGrad.setColorAt(0.0, QColor(255, 255, 255, a));
+        radialGrad.setColorAt(1.0 - f, QColor(255, 255, 255, a));
+        radialGrad.setColorAt(1.0, QColor(255, 255, 255, 0));
+        brush = radialGrad;
+    }
+    else
+    {
+        brush = QBrush(QColor(255, 255, 255, qBound(0, qRound(255 * opacity), 255)), Qt::SolidPattern);
+    }
+    mTiledBuffer.drawBrush(thePoint, brushWidth, Qt::NoPen, brush, QPainter::CompositionMode_SourceOver, useAA);
 }
 
 void ScribbleArea::drawPath(QPainterPath path, QPen pen, QBrush brush, QPainter::CompositionMode cm)
@@ -1683,13 +1754,51 @@ void ScribbleArea::touchSendMouse(QEvent::Type type, const QPointF& localPos)
     QMouseEvent me(type, localPos, localPos, globalPos, button, buttons, Qt::NoModifier,
                    Qt::MouseEventSynthesizedByApplication);
 #endif
+    // Go straight to the pointer handlers. Going through mouse*Event() would let a stale tablet / filter state
+    // swallow the release and leave the stroke (and mMouseInUse) stuck.
+    PointerEvent pe(&me, mEditor->view()->mapScreenToCanvas(localPos));
     switch (type)
     {
-    case QEvent::MouseButtonPress:   mousePressEvent(&me); break;
-    case QEvent::MouseMove:          mouseMoveEvent(&me); break;
-    case QEvent::MouseButtonRelease: mouseReleaseEvent(&me); break;
+    case QEvent::MouseButtonPress:
+        pointerPressEvent(&pe);
+        mMouseInUse = pe.isAccepted();
+        break;
+    case QEvent::MouseMove:
+        pointerMoveEvent(&pe);
+        break;
+    case QEvent::MouseButtonRelease:
+        pointerReleaseEvent(&pe);
+        mMouseInUse = false;
+        break;
     default: break;
     }
+}
+
+void ScribbleArea::resetInputState()
+{
+    // Called when input may have been lost (focus change, window deactivated, new touch sequence, stale state).
+    // Finishes a running stroke and clears every "in use" flag so the next touch / pen / mouse input works again.
+    const bool touchStroke = (mTouchMode == TouchMode::Drawing);
+    const bool wasInUse = mMouseInUse || mTabletInUse;
+    const QPointF lastPos = mTouchLastDrawPos;
+    mTabletInUse = false;
+    if (mMouseFilterTimer) { mMouseFilterTimer->stop(); }
+    mTabletReleaseMillisAgo = 0;
+    if (touchStroke) { touchSendMouse(QEvent::MouseButtonRelease, lastPos); }
+    else if (wasInUse && currentTool())
+    {
+        const QPointF at = mLastPointerPos;
+        QMouseEvent me(QEvent::MouseButtonRelease, at, at, mapToGlobal(at.toPoint()), Qt::LeftButton, Qt::NoButton, Qt::NoModifier
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+                       , Qt::MouseEventSynthesizedByApplication
+#endif
+                       );
+        PointerEvent pe(&me, mEditor->view()->mapScreenToCanvas(at));
+        pointerReleaseEvent(&pe);
+    }
+    mMouseInUse = false;
+    touchReset();
+    editor()->tools()->clearTemporaryTool();
 }
 
 void ScribbleArea::touchReset()
@@ -1714,6 +1823,12 @@ void ScribbleArea::touchReset()
 void ScribbleArea::touchFlushPendingStroke()
 {
     if (mTouchMode != TouchMode::PendingDraw || mTouchBuffer.isEmpty()) return;
+    if (mTabletInUse || (mMouseFilterTimer && mMouseFilterTimer->isActive()))
+    {
+        mTouchBuffer.clear();
+        mTouchMode = TouchMode::WaitRelease;
+        return;
+    }
 
     mTouchMode = TouchMode::Drawing;
     touchSendMouse(QEvent::MouseButtonPress, mTouchBuffer.first());
@@ -1752,6 +1867,19 @@ bool ScribbleArea::handleTouchEvent(QTouchEvent* event)
 
     // Update the list of fingers that are down
     const QVector<TouchPt> pts = touchPointsOf(event);
+    if (type == QEvent::TouchUpdate || type == QEvent::TouchEnd)
+    {
+        // an update lists every finger that is still down; one that is missing lost its release event
+        QList<int> stale;
+        for (auto it = mTouchPoints.constBegin(); it != mTouchPoints.constEnd(); ++it)
+        {
+            bool present = false;
+            for (const TouchPt& p : pts) if (p.id == it.key() && !p.released) { present = true; break; }
+            if (!present) stale.append(it.key());
+        }
+        for (int id : stale) { mTouchPoints.remove(id); mTouchPalmIds.removeAll(id); }
+        if (mTouchPoints.isEmpty() && mTouchMode == TouchMode::WaitRelease) { touchReset(); }
+    }
     const qreal palmPx = TOUCH_PALM_SIZE_MM / 25.4 * logicalDpiX() * devicePixelRatioF();
     bool newFinger = false;
     for (const TouchPt& p : pts)

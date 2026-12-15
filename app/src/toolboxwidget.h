@@ -53,8 +53,6 @@ public:
     void selectOn();
     void rectangleSelectOn();
     void lassoOn();
-    void lassoFillOn();
-    void lassoEraseOn();
     void syncSelectButtons();
     void moveOn();
     void penOn();
@@ -78,8 +76,6 @@ protected:
 private:
     FlowLayout* mFlowlayout = nullptr;
     QToolButton* mLassoButton = nullptr;
-    QToolButton* mLassoFillButton = nullptr;
-    QToolButton* mLassoEraseButton = nullptr;
     bool mShapeConnected = false;
 
     Ui::ToolBoxWidget* ui = nullptr;

@@ -170,6 +170,7 @@ public:
     void drawPath(QPainterPath path, QPen pen, QBrush brush, QPainter::CompositionMode cm);
     void drawPen(QPointF thePoint, qreal brushWidth, QColor fillColor, bool useAA = true);
     void drawPencil(QPointF thePoint, qreal brushWidth, qreal fixedBrushFeather, QColor fillColor, qreal opacity);
+    void drawEraserDab(QPointF thePoint, qreal brushWidth, qreal feather, qreal opacity, bool usingFeather, bool useAA);
     void drawBrush(QPointF thePoint, qreal brushWidth, qreal offset, QColor fillColor, QPainter::CompositionMode compMode, qreal opacity, bool usingFeather = true, bool useAA = false);
     void blurBrush(BitmapImage *bmiSource_, QPointF srcPoint_, QPointF thePoint_, qreal brushWidth_, qreal offset_, qreal opacity_);
     void liquifyBrush(BitmapImage *bmiSource_, QPointF srcPoint_, QPointF thePoint_, qreal brushWidth_, qreal offset_, qreal opacity_);
@@ -194,6 +195,7 @@ public:
 private:
     bool mPaperMode = true;
     void paintPaper(QPainter& painter, int frame);
+    QPolygonF paperPolygon(int frame) const;
 
     /** Invalidate the layer pixmap and camera painter caches.
      * Call this in most situations where the layer rendering order is affected.
@@ -255,6 +257,8 @@ private:
     void touchTriggerUndoRedo(bool undo);
     void touchFlushPendingStroke();
     void touchReset();
+    void resetInputState();
+    bool isLockedForCurrentTool() const;
     void touchSendMouse(QEvent::Type type, const QPointF& localPos);
     bool shouldIgnoreTouchMouse(const QMouseEvent* e) const;
 
@@ -267,6 +271,8 @@ private:
     QTimer* mTouchDrawTimer = nullptr;
     QElapsedTimer mTouchSequenceTimer;      // time since the first finger touched down
     QElapsedTimer mTouchLastActivity;
+    QElapsedTimer mTabletLastEvent;
+    QPointF mLastPointerPos;
     bool mTouchHasActivity = false;
     int mGestureFingers = 0;                // finger count the baseline below belongs to
     int mGestureMaxFingers = 0;

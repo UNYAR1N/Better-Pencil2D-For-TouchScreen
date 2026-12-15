@@ -10,6 +10,8 @@ class QComboBox;
 class QSlider;
 class QLabel;
 class QToolButton;
+class QTimer;
+class QMenu;
 class Layer;
 
 /** QListWidget that reports a drop instead of moving items itself. */
@@ -47,11 +49,21 @@ private slots:
     void onOpacityChanged(int value);
     void onAddFolder();
     void onToggleLock();
+    void onToggleAlphaLock();
+    void onToggleClip();
+    void onMergeDown();
+    void onMoveStep(int direction);
+    void onRename();
+    void onRemoveFromFolder();
+    void showContextMenu(const QPoint& pos);
+    void doRebuild();
 
 private:
     struct Entry { bool isGroup = false; int groupId = -1; int layerIndex = -1; };
 
-    void rebuild();
+    void rebuild();            // deferred and coalesced: never destroys widgets inside their own signal
+    void invalidateCanvas();
+    QPixmap makeThumbnail(Layer* layer);
     void syncControls();
     QWidget* makeLayerRow(Layer* layer, int layerIndex, bool inGroup);
     QWidget* makeGroupRow(int groupId, const QString& name, bool collapsed);
@@ -63,6 +75,10 @@ private:
     QSlider* mOpacity = nullptr;
     QLabel* mOpacityLabel = nullptr;
     QToolButton* mLockButton = nullptr;
+    QToolButton* mAlphaButton = nullptr;
+    QToolButton* mClipButton = nullptr;
+    QTimer* mRebuildTimer = nullptr;
+    bool mSelfChange = false;
     QVector<Entry> mEntries;
     QSet<int> mCollapsed;
     bool mRebuilding = false;

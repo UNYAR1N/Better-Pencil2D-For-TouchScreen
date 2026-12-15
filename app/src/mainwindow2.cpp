@@ -74,6 +74,7 @@ GNU General Public License for more details.
 #include "preferencesdialog.h"
 #include "timeline.h"
 #include "layerpanel.h"
+#include "lassomodebar.h"
 #include "brushpanel.h"
 #include "toolbox.h"
 #include "onionskinwidget.h"
@@ -252,6 +253,7 @@ void MainWindow2::createDockWidgets()
     makeConnections(mEditor, ui->scribbleArea);
     makeConnections(mEditor);
     makeConnections(mEditor, mTimeLine);
+    mLassoBar = new LassoModeBar(mEditor, ui->scribbleArea);
     connect(mLayerPanel, &LayerPanel::newBitmapLayer, mCommands, &ActionCommands::addNewBitmapLayer);
     connect(mLayerPanel, &LayerPanel::newVectorLayer, mCommands, &ActionCommands::addNewVectorLayer);
     connect(mLayerPanel, &LayerPanel::duplicateLayerClick, mCommands, &ActionCommands::duplicateLayer);

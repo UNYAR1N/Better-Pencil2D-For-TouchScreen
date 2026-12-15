@@ -23,6 +23,7 @@ GNU General Public License for more details.
 #include <QTransform>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPolygonF>
 #include "log.h"
 #include "pencildef.h"
 
@@ -70,6 +71,8 @@ public:
     void paint(const QRect& blitRect);
     void paintCached(const QRect& blitRect);
     void resetLayerCache();
+    /** White page drawn under the layers (screen coordinates) so blend modes have something to blend with. Empty = none (exports). */
+    void setPaperPolygon(const QPolygonF& polygon);
 
 private:
 
@@ -123,6 +126,10 @@ private:
     QPixmap mPostLayersPixmap;
     QPixmap mPreLayersPixmap;
     QPixmap mCurrentLayerPixmap;
+    QPixmap mClipPixmap;
+    QPolygonF mPaperPolygon;
+    void applyClipMask(QPainter& layerPainter, Layer* layer, const QRect& blitRect);
+    bool hasBlendedLayers(int startLayer, int endLayer) const;
     QPixmap mOnionSkinPixmap;
     bool mPreLayersPixmapCacheValid = false;
     bool mPostLayersPixmapCacheValid = false;
