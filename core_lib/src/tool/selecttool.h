@@ -44,8 +44,12 @@ public:
     QCursor cursor() override;
 
     /** How a new selection is drawn: a rectangle, a free hand lasso or a polygon made of clicks. */
-    enum class Shape { Rectangle = 0, Lasso = 1, Polygon = 2 };
+    enum class Shape { Rectangle = 0, Lasso = 1, Polygon = 2, Brush = 3 };
     Shape shape() const { return mShape; }
+
+    /** Brush lasso: the painted stroke (this wide, in canvas pixels) becomes the area. */
+    int brushWidth() const { return mBrushWidth; }
+    void setBrushWidth(int width);
     void setShape(Shape shape);
 
     /** What a finished lasso does: keep it as a selection, or paint / erase its area right away. */
@@ -73,7 +77,12 @@ private:
     QPointF lassoPoint(const QPointF& canvasPos) const;
 
     Action mAction = Action::Select;
-    void applyLassoPaint(const QPolygonF& points);
+    void applyLassoPaint(const QPainterPath& region);
+    QPainterPath regionOf(const QPolygonF& points) const;
+    static QPainterPath smoothClosed(const QPolygonF& points);
+    static QPainterPath smoothOpen(const QPolygonF& points);
+    int minLassoPoints() const { return mShape == Shape::Brush ? 1 : 3; }
+    int mBrushWidth = 40;
     Shape mShape = Shape::Rectangle;
     LassoOp mLassoOp = LassoOp::Replace;
     QPainterPath mLassoBase;          // what was selected before this lasso (for add / subtract)

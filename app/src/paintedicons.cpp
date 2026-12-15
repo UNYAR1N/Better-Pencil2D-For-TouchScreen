@@ -177,6 +177,15 @@ QPixmap pixmap(Glyph g, const QColor& color, int size)
         }
         break;
     }
+    case BrushShape: {
+        QPen thick(color, 6.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+        p.setPen(thick);
+        QPainterPath bp;
+        bp.moveTo(5, 17);
+        bp.cubicTo(8, 5, 13, 20, 19, 7);
+        p.drawPath(bp);
+        break;
+    }
     case Polygon: {
         QPen dash(color, 1.9, Qt::DashLine, Qt::RoundCap, Qt::RoundJoin);
         dash.setDashPattern({2.2, 2.0});

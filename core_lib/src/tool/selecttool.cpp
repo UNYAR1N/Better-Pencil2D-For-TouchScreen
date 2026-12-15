@@ -45,7 +45,8 @@ void SelectTool::loadSettings()
     info[TransformToolProperties::SHOWSELECTIONINFO_ENABLED] = false;
     toolProperties().insertProperties(info);
     toolProperties().loadFrom(typeName(), pencilSettings);
-    mShape = static_cast<Shape>(qBound(0, pencilSettings.value("SelectToolShape", 0).toInt(), 2));
+    mShape = static_cast<Shape>(qBound(0, pencilSettings.value("SelectToolShape", 0).toInt(), 3));
+    mBrushWidth = qBound(2, pencilSettings.value("LassoBrushWidth", 40).toInt(), 400);
 
     if (toolProperties().requireMigration(pencilSettings, ToolProperties::VERSION_1)) {
         toolProperties().setBaseValue(TransformToolProperties::SHOWSELECTIONINFO_ENABLED, pencilSettings.value("ShowSelectionInfo", false).toBool());
@@ -180,7 +181,7 @@ void SelectTool::pointerMoveEvent(PointerEvent* event)
         if (mLassoPoints.isEmpty() || QLineF(mLassoPoints.last(), p).length() >= 1.0)
         {
             mLassoPoints.append(p);
-            if (mLassoPoints.size() >= 3) { showLassoPath(lassoResult(mLassoPoints)); }
+            if (mLassoPoints.size() >= minLassoPoints()) { showLassoPath(lassoResult(mLassoPoints)); }
         }
         mScribbleArea->updateFrame();
         return;
@@ -403,6 +404,68 @@ void SelectTool::setShape(Shape shape)
     emit shapeChanged(static_cast<int>(shape));
 }
 
+void SelectTool::setBrushWidth(int width)
+{
+    mBrushWidth = qBound(2, width, 400);
+    QSettings pencilSettings(PENCIL2D, PENCIL2D);
+    pencilSettings.setValue("LassoBrushWidth", mBrushWidth);
+}
+
+static QPointF midPoint(const QPointF& a, const QPointF& b) { return (a + b) / 2.0; }
+
+QPainterPath SelectTool::smoothClosed(const QPolygonF& pts)
+{
+    QPainterPath path;
+    const int n = pts.size();
+    if (n < 3) { path.addPolygon(pts); path.closeSubpath(); return path; }
+    // quadratic curves through the mid points: removes the hand jitter without moving the shape
+    path.moveTo(midPoint(pts[n - 1], pts[0]));
+    for (int i = 0; i < n; ++i)
+    {
+        path.quadTo(pts[i], midPoint(pts[i], pts[(i + 1) % n]));
+    }
+    path.closeSubpath();
+    return path;
+}
+
+QPainterPath SelectTool::smoothOpen(const QPolygonF& pts)
+{
+    QPainterPath path;
+    const int n = pts.size();
+    if (n == 0) { return path; }
+    path.moveTo(pts[0]);
+    if (n == 1) { path.lineTo(pts[0] + QPointF(0.01, 0)); return path; }
+    if (n == 2) { path.lineTo(pts[1]); return path; }
+    path.lineTo(midPoint(pts[0], pts[1]));
+    for (int i = 1; i < n - 1; ++i) { path.quadTo(pts[i], midPoint(pts[i], pts[i + 1])); }
+    path.lineTo(pts[n - 1]);
+    return path;
+}
+
+QPainterPath SelectTool::regionOf(const QPolygonF& points) const
+{
+    QPainterPath region;
+    region.setFillRule(Qt::WindingFill);
+    if (mShape == Shape::Brush)
+    {
+        QPainterPathStroker stroker;
+        stroker.setWidth(mBrushWidth);
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        region = stroker.createStroke(smoothOpen(points));
+    }
+    else if (mShape == Shape::Lasso)
+    {
+        region = smoothClosed(points);
+    }
+    else
+    {
+        region.addPolygon(points);
+        region.closeSubpath();
+    }
+    return region;
+}
+
 void SelectTool::setAction(Action action)
 {
     if (mAction == action) { return; }
@@ -416,7 +479,7 @@ void SelectTool::setAction(Action action)
     emit shapeChanged(static_cast<int>(mShape));
 }
 
-void SelectTool::applyLassoPaint(const QPolygonF& points)
+void SelectTool::applyLassoPaint(const QPainterPath& region)
 {
     Layer* layer = mEditor->layers()->currentLayer();
     if (layer == nullptr || layer->type() != Layer::BITMAP || !layer->isPaintable()) { return; }
@@ -427,10 +490,8 @@ void SelectTool::applyLassoPaint(const QPolygonF& points)
     BitmapImage* image = bitmapLayer->getLastBitmapImageAtFrame(frame);
     if (image == nullptr) { return; }
 
-    QPainterPath path;
+    QPainterPath path = region;
     path.setFillRule(Qt::WindingFill);
-    path.addPolygon(points);
-    path.closeSubpath();
 
     const auto saveState = mEditor->undoRedo()->createState(UndoRedoRecordType::KEYFRAME_MODIFY);
     mEditor->backup(mEditor->layers()->currentLayerIndex(), frame, typeName());   // legacy undo system
@@ -461,7 +522,8 @@ bool SelectTool::lassoApplies(Layer* layer) const
 
 QPointF SelectTool::lassoPoint(const QPointF& canvasPos) const
 {
-    return canvasPos.toPoint(); // bitmap: whole pixels
+    if (mAction != Action::Select || mShape == Shape::Brush) { return canvasPos; }   // painting keeps sub pixel accuracy
+    return canvasPos.toPoint(); // selection: whole pixels
 }
 
 QPainterPath SelectTool::committedSelectionPath()
@@ -495,7 +557,7 @@ void SelectTool::startLasso(const QPointF& pos, Qt::KeyboardModifiers modifiers)
     mLassoPoints.clear();
     mLassoPoints.append(pos);
 
-    if (mShape == Shape::Lasso) { mLassoDragging = true; }
+    if (mShape == Shape::Lasso || mShape == Shape::Brush) { mLassoDragging = true; }
     else { mPolygonOpen = true; mPolygonCursor = pos; }
 
     if (mLassoOp == LassoOp::Replace)
@@ -506,10 +568,7 @@ void SelectTool::startLasso(const QPointF& pos, Qt::KeyboardModifiers modifiers)
 
 QPainterPath SelectTool::lassoResult(const QPolygonF& points) const
 {
-    QPainterPath shape;
-    shape.setFillRule(Qt::WindingFill);
-    shape.addPolygon(points);
-    shape.closeSubpath();
+    QPainterPath shape = regionOf(points);
 
     QPainterPath result;
     switch (mLassoOp)
@@ -546,7 +605,7 @@ void SelectTool::finishLasso()
     if (mAction != Action::Select)
     {
         mEditor->deselectAll();          // the preview outline goes away, nothing stays selected
-        if (points.size() >= 3) { applyLassoPaint(points); }
+        if (points.size() >= minLassoPoints()) { applyLassoPaint(regionOf(points)); }
         mStartMoveMode = MoveMode::NONE;
         mMoveMode = MoveMode::NONE;
         mScribbleArea->updateToolCursor();
@@ -554,7 +613,7 @@ void SelectTool::finishLasso()
         return;
     }
 
-    if (points.size() < 3)
+    if (points.size() < minLassoPoints())
     {
         // just a click: nothing new selected, keep what was there for add / subtract
         if (mLassoOp == LassoOp::Replace) { mEditor->deselectAll(); }

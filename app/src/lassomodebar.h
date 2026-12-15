@@ -31,6 +31,11 @@ private:
     Editor* mEditor = nullptr;
     QWidget* mCanvas = nullptr;
     QToolButton* mButtons[3] = {nullptr, nullptr, nullptr};
+    QToolButton* mShapeButtons[3] = {nullptr, nullptr, nullptr};   // free hand, polygon, brush
+    class QSlider* mSizeSlider = nullptr;
+    class QLabel* mSizeLabel = nullptr;
+    class QFrame* mSeparator = nullptr;
+    void chooseShape(int index);
     bool mConnected = false;
 };
 

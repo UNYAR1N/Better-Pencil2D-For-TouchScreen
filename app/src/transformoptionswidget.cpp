@@ -49,6 +49,7 @@ void TransformOptionsWidget::initUI()
     mShapeCombo->addItem(tr("Rectangle"));
     mShapeCombo->addItem(tr("Lasso (free hand)"));
     mShapeCombo->addItem(tr("Polygon (click points)"));
+    mShapeCombo->addItem(tr("Brush (paint the area)"));
     mShapeCombo->setToolTip(tr("Lasso/Polygon: hold Shift to add to the selection, Ctrl to subtract.\n"
                                "Polygon: click the first point, double click or press Enter to finish, Esc to cancel."));
     row->addWidget(mShapeCombo, 1);
