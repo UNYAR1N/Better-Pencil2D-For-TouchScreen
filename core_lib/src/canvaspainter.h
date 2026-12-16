@@ -49,6 +49,7 @@ struct CanvasPainterOptions
     bool bOnionSkinMultiLayer = false;
     float scaling = 1.0f;
     QPainter::CompositionMode cmBufferBlendMode = QPainter::CompositionMode_SourceOver;
+    qreal bufferOpacity = 1.0;   // transparency of the stroke being drawn
     OnionSkinPainterOptions mOnionSkinOptions;
 };
 

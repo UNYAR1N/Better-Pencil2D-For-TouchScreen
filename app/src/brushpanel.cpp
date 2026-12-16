@@ -62,6 +62,13 @@ void BrushPanel::initUI()
     addRow(tr("Size"), mSize, mSizeLabel, 1, 200);
     addRow(tr("Softness"), mSoft, mSoftLabel, 0, 100);
     addRow(tr("Stabilizer"), mStab, mStabLabel, 0, 2);
+    addRow(tr("Opacity"), mOpacity, mOpacityLabel, 5, 100);
+    mOpacity->setValue(qRound(BrushLibrary::instance()->strokeOpacity() * 100));
+    mOpacityLabel->setText(QString::number(mOpacity->value()) + "%");
+    connect(mOpacity, &QSlider::valueChanged, this, [this](int v2) {
+        mOpacityLabel->setText(QString::number(v2) + "%");
+        BrushLibrary::instance()->setStrokeOpacity(v2 / 100.0);
+    });
 
     mOutlineRow = new QWidget(root);
     {

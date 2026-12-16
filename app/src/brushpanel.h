@@ -58,6 +58,8 @@ private:
     QSlider* mSize = nullptr;
     QSlider* mSoft = nullptr;
     QSlider* mStab = nullptr;
+    QSlider* mOpacity = nullptr;
+    QLabel* mOpacityLabel = nullptr;
     QLabel* mSizeLabel = nullptr;
     QLabel* mSoftLabel = nullptr;
     QLabel* mStabLabel = nullptr;

@@ -213,7 +213,7 @@ void BitmapImage::paste(BitmapImage* bitmapImage, QPainter::CompositionMode cm)
     modification();
 }
 
-void BitmapImage::paste(const TiledBuffer* tiledBuffer, QPainter::CompositionMode cm)
+void BitmapImage::paste(const TiledBuffer* tiledBuffer, QPainter::CompositionMode cm, qreal opacity)
 {
     if(tiledBuffer->bounds().width() <= 0 || tiledBuffer->bounds().height() <= 0)
     {
@@ -224,6 +224,7 @@ void BitmapImage::paste(const TiledBuffer* tiledBuffer, QPainter::CompositionMod
     QPainter painter(image());
 
     painter.setCompositionMode(cm);
+    painter.setOpacity(opacity);
     auto const tiles = tiledBuffer->tiles();
     for (const Tile* item : tiles) {
         const QPixmap& tilePixmap = item->pixmap();

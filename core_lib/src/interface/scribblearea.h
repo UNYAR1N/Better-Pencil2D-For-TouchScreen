@@ -170,6 +170,7 @@ public:
     void drawPath(QPainterPath path, QPen pen, QBrush brush, QPainter::CompositionMode cm);
     void drawPen(QPointF thePoint, qreal brushWidth, QColor fillColor, bool useAA = true);
     void drawPencil(QPointF thePoint, qreal brushWidth, qreal fixedBrushFeather, QColor fillColor, qreal opacity);
+    qreal strokeOpacityForTool() const;
     void drawStampImage(const QImage& image, const QPoint& topLeft);
     void clearStrokeBuffer();
     void drawBufferPath(const QPainterPath& path, const QPen& pen, const QBrush& brush);

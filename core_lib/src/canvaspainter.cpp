@@ -392,10 +392,13 @@ void CanvasPainter::paintCurrentBitmapFrame(QPainter& painter, const QRect& blit
             bufferMode = QPainter::CompositionMode_SourceAtop;   // paint only where pixels already exist
         }
         currentBitmapPainter.setCompositionMode(bufferMode);
+        const qreal savedOpacity = currentBitmapPainter.opacity();
+        currentBitmapPainter.setOpacity(mOptions.bufferOpacity);
         const auto tiles = mTiledBuffer->tiles();
         for (const Tile* tile : tiles) {
             currentBitmapPainter.drawPixmap(tile->posF(), tile->pixmap());
         }
+        currentBitmapPainter.setOpacity(savedOpacity);
     }
 
     // We do not wish to draw selection transformations on anything but the current layer

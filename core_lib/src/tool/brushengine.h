@@ -97,6 +97,9 @@ public:
     bool fillEnabled() const { return mFillEnabled; }
     void setFillEnabled(bool on);
     QColor fillColor() const { return mFillColor; }
+    // transparency of drawn strokes (Brush/Pen/Pencil): 0.05 .. 1.0, applied to the whole stroke at once
+    qreal strokeOpacity() const { return mStrokeOpacity; }
+    void setStrokeOpacity(qreal o);
     void setFillColor(const QColor& c);
 
     QString userFolder() const;
@@ -117,6 +120,7 @@ public:
 
 signals:
     void outlineChanged();
+    void strokeOpacityChanged();
     void changed();
     void activeChanged(const QString& id);
 
@@ -131,6 +135,7 @@ private:
     qreal mLineWidth = 2.0;
     bool mFillEnabled = false;
     QColor mFillColor = Qt::white;
+    qreal mStrokeOpacity = 1.0;
     void loadOutlineSettings();
 };
 

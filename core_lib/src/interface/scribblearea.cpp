@@ -16,6 +16,7 @@ GNU General Public License for more details.
 */
 
 #include "scribblearea.h"
+#include "brushengine.h"
 
 #include <cmath>
 #include <algorithm>
@@ -964,7 +965,7 @@ void ScribbleArea::paintBitmapBuffer()
             cm = QPainter::CompositionMode_SourceAtop;   // alpha lock: only paint where pixels already exist
         }
 
-        targetImage->paste(&mTiledBuffer, cm);
+        targetImage->paste(&mTiledBuffer, cm, strokeOpacityForTool());
     }
 
     QRect rect = mEditor->view()->mapCanvasToScreen(mTiledBuffer.bounds()).toRect();
@@ -1268,6 +1269,7 @@ void ScribbleArea::prepCanvas(int frame)
     o.eLayerVisibility = mLayerVisibility;
     o.fLayerVisibilityThreshold = mPrefs->getFloat(SETTING::LAYER_VISIBILITY_THRESHOLD);
     o.scaling = mEditor->view()->scaling();
+    o.bufferOpacity = strokeOpacityForTool();
     o.cmBufferBlendMode = mEditor->tools()->currentTool()->type() == ToolType::ERASER ? QPainter::CompositionMode_DestinationOut : QPainter::CompositionMode_SourceOver;
 
     OnionSkinPainterOptions onionSkinOptions;
@@ -1322,6 +1324,19 @@ void ScribbleArea::setGaussianGradient(QGradient &gradient, QColor color, qreal 
     gradient.setColorAt(0.0, QColor(r, g, b, mainColorAlpha - alphaAdded));
     gradient.setColorAt(1.0, QColor(r, g, b, 0));
     gradient.setColorAt(1.0 - (offset / 100.0), QColor(r, g, b, mainColorAlpha - alphaAdded));
+}
+
+qreal ScribbleArea::strokeOpacityForTool() const
+{
+    switch (currentTool()->type())
+    {
+    case BRUSH:
+    case PEN:
+    case PENCIL:
+        return BrushLibrary::instance()->strokeOpacity();
+    default:
+        return 1.0;
+    }
 }
 
 void ScribbleArea::drawStampImage(const QImage& image, const QPoint& topLeft)

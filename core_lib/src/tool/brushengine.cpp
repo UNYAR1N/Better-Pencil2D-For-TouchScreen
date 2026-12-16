@@ -525,6 +525,7 @@ void BrushLibrary::loadOutlineSettings()
     mFillEnabled = s.value("OutlineFillOn", false).toBool();
     mFillColor = QColor(s.value("OutlineFillColor", "#ffffff").toString());
     if (!mFillColor.isValid()) mFillColor = Qt::white;
+    mStrokeOpacity = qBound(0.05, s.value("StrokeOpacity", 1.0).toDouble(), 1.0);
 }
 
 void BrushLibrary::setLineWidth(qreal w)
@@ -1080,4 +1081,14 @@ void BrushLibrary::addBuiltins()
         BrushDef d; d.id = "builtin:" + slug(o.name); d.name = o.name; d.category = "Outline"; d.mode = BrushDef::Outline;
         d.outlineWidth = o.width; d.outlineFill = o.fill; d.builtin = true; mBrushes.append(d);
     }
+}
+
+void BrushLibrary::setStrokeOpacity(qreal o)
+{
+    o = qBound<qreal>(0.05, o, 1.0);
+    if (qAbs(o - mStrokeOpacity) < 0.0001) return;
+    mStrokeOpacity = o;
+    QSettings s("Pencil2D", "Pencil2D");
+    s.setValue("StrokeOpacity", o);
+    emit strokeOpacityChanged();
 }
