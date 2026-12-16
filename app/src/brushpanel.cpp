@@ -11,6 +11,12 @@
 #include <QSlider>
 #include <QVBoxLayout>
 
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QPushButton>
+
+#include "brushengine.h"
+#include "brushmanagerdialog.h"
 #include "editor.h"
 #include "stroketool.h"
 #include "toolmanager.h"
@@ -57,19 +63,35 @@ void BrushPanel::initUI()
     addRow(tr("Softness"), mSoft, mSoftLabel, 0, 100);
     addRow(tr("Stabilizer"), mStab, mStabLabel, 0, 2);
 
+    mOutlineRow = new QWidget(root);
+    {
+        auto* oh = new QHBoxLayout(mOutlineRow);
+        oh->setContentsMargins(0, 0, 0, 0);
+        oh->addWidget(new QLabel(tr("Line"), mOutlineRow));
+        mLineWidth = makeSlider(1, 40, mOutlineRow);
+        oh->addWidget(mLineWidth, 1);
+        mLineLabel = new QLabel("2", mOutlineRow);
+        mLineLabel->setMinimumWidth(24);
+        oh->addWidget(mLineLabel);
+        mFillOn = new QCheckBox(tr("Fill"), mOutlineRow);
+        oh->addWidget(mFillOn);
+        mFillColor = new QPushButton(mOutlineRow);
+        mFillColor->setFixedSize(34, 26);
+        oh->addWidget(mFillColor);
+        v->addWidget(mOutlineRow);
+        mOutlineRow->hide();
+    }
+    auto* manageBtn = new QPushButton(tr("Manage brushes..."), root);
+    v->addWidget(manageBtn);
+    connect(manageBtn, &QPushButton::clicked, this, &BrushPanel::openManager);
+
     auto* h = new QHBoxLayout;
     h->setSpacing(4);
     mCategories = new QListWidget(root);
     mCategories->setFixedWidth(84);
     mCategories->setFrameShape(QFrame::NoFrame);
     mCategories->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    QStringList cats;
-    for (const Preset& p : mAll) if (!cats.contains(p.category)) cats << p.category;
-    for (const QString& c : cats) {
-        auto* it = new QListWidgetItem(tr(c.toUtf8().constData()), mCategories);
-        it->setData(Qt::UserRole, c);
-        it->setSizeHint(QSize(0, 40));
-    }
+    fillCategories();
     h->addWidget(mCategories);
 
     mPresets = new QListWidget(root);
@@ -88,7 +110,80 @@ void BrushPanel::initUI()
     connect(mSoft, &QSlider::valueChanged, this, &BrushPanel::onSoftnessChanged);
     connect(mStab, &QSlider::valueChanged, this, &BrushPanel::onStabilizerChanged);
 
+    BrushLibrary* lib = BrushLibrary::instance();
+    connect(lib, &BrushLibrary::changed, this, &BrushPanel::rebuildLibrary);
+    connect(lib, &BrushLibrary::activeChanged, this, &BrushPanel::onLibraryActiveChanged);
+    connect(lib, &BrushLibrary::outlineChanged, this, &BrushPanel::updateOutlineRow);
+    connect(mLineWidth, &QSlider::valueChanged, this, [this](int v2) {
+        mLineLabel->setText(QString::number(v2));
+        if (!mSyncing) BrushLibrary::instance()->setLineWidth(v2);
+    });
+    connect(mFillOn, &QCheckBox::toggled, this, [this](bool on) { if (!mSyncing) BrushLibrary::instance()->setFillEnabled(on); });
+    connect(mFillColor, &QPushButton::clicked, this, &BrushPanel::pickFillColor);
+    updateOutlineRow();
+
     mCategories->setCurrentRow(0);
+}
+
+void BrushPanel::fillCategories()
+{
+    const QString keep = mCategories->currentItem() ? mCategories->currentItem()->data(Qt::UserRole).toString() : QString();
+    QSignalBlocker b(mCategories);
+    mCategories->clear();
+    QStringList cats;
+    for (const Preset& p : mAll) if (!cats.contains(p.category)) cats << p.category;
+    int keepRow = 0;
+    for (const QString& c : cats) {
+        auto* it = new QListWidgetItem(tr(c.toUtf8().constData()), mCategories);
+        it->setData(Qt::UserRole, c);
+        it->setSizeHint(QSize(0, 40));
+        if (c == keep) keepRow = mCategories->count() - 1;
+    }
+    mCategories->setCurrentRow(keepRow);
+}
+
+void BrushPanel::rebuildLibrary()
+{
+    fillPresets();
+    fillCategories();
+    onCategoryChanged(mCategories->currentRow());
+    updateOutlineRow();
+}
+
+void BrushPanel::onLibraryActiveChanged(const QString& id)
+{
+    if (!id.isEmpty() && editor() && editor()->tools() && editor()->tools()->currentTool()->type() != BRUSH)
+        editor()->tools()->setCurrentTool(BRUSH);
+    updateOutlineRow();
+}
+
+void BrushPanel::updateOutlineRow()
+{
+    if (!mOutlineRow) return;
+    BrushLibrary* lib = BrushLibrary::instance();
+    const BrushDef* d = lib->active();
+    const bool outline = d && d->mode == BrushDef::Outline;
+    mOutlineRow->setVisible(outline);
+    const bool was = mSyncing;
+    mSyncing = true;
+    mLineWidth->setValue(qRound(lib->lineWidth()));
+    mLineLabel->setText(QString::number(mLineWidth->value()));
+    mFillOn->setChecked(lib->fillEnabled());
+    mFillColor->setStyleSheet(QString("background-color: %1;").arg(lib->fillColor().name()));
+    mSyncing = was;
+}
+
+void BrushPanel::pickFillColor()
+{
+    BrushLibrary* lib = BrushLibrary::instance();
+    const QColor c = QColorDialog::getColor(lib->fillColor(), this, tr("Fill color"));
+    if (c.isValid()) lib->setFillColor(c);
+}
+
+void BrushPanel::openManager()
+{
+    BrushManagerDialog dlg(this);
+    dlg.exec();
 }
 
 void BrushPanel::updateUI()
@@ -129,10 +224,41 @@ void BrushPanel::fillPresets()
         {"Eraser", "Fine eraser",      ERASER, 4,   0,  true,  0},
         {"Smudge", "Smudge",           SMUDGE, 25,  40, true,  0},
     };
+    for (const BrushDef& d : BrushLibrary::instance()->all())
+    {
+        Preset p;
+        p.category = d.category;
+        p.name = d.name;
+        p.tool = BRUSH;
+        p.width = 0;
+        p.feather = 0;
+        p.pressure = true;
+        p.stabilizer = 1;
+        p.brushId = d.id;
+        mAll.append(p);
+    }
 }
 
 QPixmap BrushPanel::preview(const Preset& p) const
 {
+    if (!p.brushId.isEmpty())
+    {
+        const BrushDef* d = BrushLibrary::instance()->find(p.brushId);
+        const qreal dpr2 = 2.0;
+        QPixmap pm2(PREVIEW * dpr2);
+        pm2.setDevicePixelRatio(dpr2);
+        pm2.fill(Qt::transparent);
+        QPainter g2(&pm2);
+        if (d)
+        {
+            const QImage im = d->preview(PREVIEW * 2, QColor(225, 225, 230), 40);
+            g2.drawImage(QRect(QPoint(0, 0), PREVIEW), im);
+        }
+        QFont f2 = g2.font(); f2.setPointSizeF(8.5); g2.setFont(f2);
+        g2.setPen(QColor(235, 235, 240));
+        g2.drawText(QRect(6, PREVIEW.height() - 16, PREVIEW.width() - 12, 14), Qt::AlignLeft | Qt::AlignVCenter, p.name);
+        return pm2;
+    }
     const qreal dpr = 2.0;
     QPixmap pm(PREVIEW * dpr);
     pm.setDevicePixelRatio(dpr);
@@ -201,7 +327,9 @@ void BrushPanel::onPresetClicked(int row)
 {
     if (mSyncing || row < 0 || row >= mShown.size() || !editor()) return;
     const Preset& p = mAll[mShown[row]];
+    BrushLibrary::instance()->setActive(p.brushId);
     editor()->tools()->setCurrentTool(p.tool);
+    if (!p.brushId.isEmpty()) { syncFromTool(); return; }
     StrokeTool* st = strokeTool();
     if (!st) return;
     if (st->isPropertyEnabled(StrokeToolProperties::WIDTH_VALUE)) st->setWidth(p.width);

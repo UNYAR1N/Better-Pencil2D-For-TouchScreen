@@ -19,6 +19,7 @@ GNU General Public License for more details.
 #define BRUSHTOOL_H
 
 #include "stroketool.h"
+#include "brushengine.h"
 #include <QColor>
 
 class Layer;
@@ -54,6 +55,14 @@ protected:
     qreal mOpacity = 1.0;
 
     StrokeToolProperties mSettings;
+
+    // stamp / outline brushes from the brush library
+    const BrushDef* stampBrush() const;
+    void stampSegment(const QPointF& a, const QPointF& b);
+    void outlineUpdate();
+    BrushStrokeState mStamp;
+    QPolygonF mOutlinePoints;
+    int mOutlineSkip = 0;
 };
 
 #endif // BRUSHTOOL_H

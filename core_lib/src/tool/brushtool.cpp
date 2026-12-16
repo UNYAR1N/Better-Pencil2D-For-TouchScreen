@@ -16,6 +16,8 @@ GNU General Public License for more details.
 */
 
 #include "brushtool.h"
+#include "brushengine.h"
+#include <QPainterPathStroker>
 
 #include <cmath>
 #include <QSettings>
@@ -94,8 +96,52 @@ QCursor BrushTool::cursor()
     return QCursor(QPixmap(":icons/general/cross.png"), 10, 10);
 }
 
+const BrushDef* BrushTool::stampBrush() const
+{
+    Layer* layer = mEditor->layers()->currentLayer();
+    if (!layer || layer->type() != Layer::BITMAP) return nullptr;
+    return BrushLibrary::instance()->active();
+}
+
+void BrushTool::stampSegment(const QPointF& a, const QPointF& b)
+{
+    const BrushDef* def = stampBrush();
+    if (!def) return;
+    const bool penPressure = mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet && def->mode == BrushDef::Stamp;
+    const qreal pressure = penPressure ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
+    const qreal size = qMax<qreal>(1.0, mSettings.width() * pressure);
+    mCurrentWidth = size;
+    const QColor color = mEditor->color()->frontColor();
+    ScribbleArea* area = mScribbleArea;
+    def->walk(mStamp, a, b, size, color, [area](const QImage& img, const QPoint& tl) { area->drawStampImage(img, tl); });
+}
+
+void BrushTool::outlineUpdate()
+{
+    const BrushDef* def = stampBrush();
+    if (!def || mOutlinePoints.isEmpty()) return;
+    const qreal size = qMax<qreal>(1.0, mSettings.width());
+    QPainterPathStroker stroker;
+    stroker.setWidth(size);
+    stroker.setCapStyle(Qt::RoundCap);
+    stroker.setJoinStyle(Qt::RoundJoin);
+    // the union of the whole stroke: its boundary never crosses itself, so the line is never doubled
+    QPainterPath region = stroker.createStroke(BrushDef::smoothOpenPath(mOutlinePoints)).simplified();
+    mScribbleArea->clearStrokeBuffer();
+    BrushLibrary* lib = BrushLibrary::instance();
+    if (lib->fillEnabled())
+    {
+        mScribbleArea->drawBufferPath(region, QPen(Qt::NoPen), QBrush(lib->fillColor()));
+    }
+    QPen pen(mEditor->color()->frontColor(), lib->lineWidth(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    mScribbleArea->drawBufferPath(region, pen, Qt::NoBrush);
+}
+
 void BrushTool::pointerPressEvent(PointerEvent *event)
 {
+    mStamp.reset();
+    mOutlinePoints.clear();
+    mOutlineSkip = 0;
     mInterpolator.pointerPressEvent(event);
     if (handleQuickSizing(event)) {
         return;
@@ -165,6 +211,12 @@ void BrushTool::paintAt(QPointF point)
 {
     //qDebug() << "Made a single dab at " << point;
     Layer* layer = mEditor->layers()->currentLayer();
+    if (const BrushDef* def = stampBrush())
+    {
+        if (def->mode == BrushDef::Outline) { mOutlinePoints.clear(); mOutlinePoints.append(point); outlineUpdate(); }
+        else { stampSegment(point, point); }
+        return;
+    }
     if (layer->type() == Layer::BITMAP)
     {
         qreal pressure = (mSettings.pressureEnabled() && mCurrentInputType == PointerEvent::Tablet) ? qMax<qreal>(0.3, mCurrentPressure) : 1.0;
@@ -187,6 +239,27 @@ void BrushTool::drawStroke()
     QList<QPointF> p = mInterpolator.interpolateStroke();
 
     Layer* layer = mEditor->layers()->currentLayer();
+
+    if (const BrushDef* def = stampBrush())
+    {
+        const QPointF cur = getCurrentPoint();
+        if (def->mode == BrushDef::Outline)
+        {
+            const qreal minStep = qMax(1.0, mSettings.width() * 0.12);
+            if (mOutlinePoints.isEmpty() || QLineF(mOutlinePoints.last(), cur).length() >= minStep)
+            {
+                mOutlinePoints.append(cur);
+                if (mOutlinePoints.size() > 500) { QPolygonF thin; for (int i = 0; i < mOutlinePoints.size(); i += 2) thin.append(mOutlinePoints[i]); thin.append(mOutlinePoints.last()); mOutlinePoints = thin; }
+                outlineUpdate();
+            }
+        }
+        else
+        {
+            stampSegment(mLastBrushPoint, cur);
+        }
+        mLastBrushPoint = cur;
+        return;
+    }
 
     if (layer->type() == Layer::BITMAP)
     {

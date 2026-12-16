@@ -9,6 +9,9 @@ class QListWidget;
 class QSlider;
 class QLabel;
 class StrokeTool;
+class QCheckBox;
+class QPushButton;
+class QWidget;
 
 /** Huashijie-style brush browser: categories, presets with stroke previews, size/softness/stabilizer. */
 class BrushPanel : public BaseDockWidget
@@ -28,6 +31,7 @@ public:
         qreal feather;       // 0 = hard edge
         bool pressure;
         int stabilizer;      // 0 none, 1 simple, 2 strong
+        QString brushId;     // library brush (stamp or outline); empty for the classic presets
     };
 
 private slots:
@@ -37,9 +41,15 @@ private slots:
     void onSoftnessChanged(int v);
     void onStabilizerChanged(int v);
     void syncFromTool();
+    void rebuildLibrary();
+    void onLibraryActiveChanged(const QString& id);
+    void updateOutlineRow();
+    void openManager();
+    void pickFillColor();
 
 private:
     void fillPresets();
+    void fillCategories();
     QPixmap preview(const Preset& p) const;
     StrokeTool* strokeTool() const;
 
@@ -51,6 +61,11 @@ private:
     QLabel* mSizeLabel = nullptr;
     QLabel* mSoftLabel = nullptr;
     QLabel* mStabLabel = nullptr;
+    QWidget* mOutlineRow = nullptr;
+    QSlider* mLineWidth = nullptr;
+    QLabel* mLineLabel = nullptr;
+    QCheckBox* mFillOn = nullptr;
+    QPushButton* mFillColor = nullptr;
     QVector<Preset> mAll;
     QVector<int> mShown;       // indices into mAll for current category
     bool mSyncing = false;

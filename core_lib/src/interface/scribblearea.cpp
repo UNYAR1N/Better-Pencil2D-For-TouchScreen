@@ -1324,6 +1324,23 @@ void ScribbleArea::setGaussianGradient(QGradient &gradient, QColor color, qreal 
     gradient.setColorAt(1.0 - (offset / 100.0), QColor(r, g, b, mainColorAlpha - alphaAdded));
 }
 
+void ScribbleArea::drawStampImage(const QImage& image, const QPoint& topLeft)
+{
+    mTiledBuffer.drawImage(image, QRect(topLeft, image.size()), QPainter::CompositionMode_SourceOver, true);
+}
+
+void ScribbleArea::clearStrokeBuffer()
+{
+    mTiledBuffer.clear();
+    updateFrame();
+}
+
+void ScribbleArea::drawBufferPath(const QPainterPath& path, const QPen& pen, const QBrush& brush)
+{
+    // path is already in canvas coordinates
+    mTiledBuffer.drawPath(path, pen, brush, QPainter::CompositionMode_SourceOver, true);
+}
+
 void ScribbleArea::drawEraserDab(QPointF thePoint, qreal brushWidth, qreal feather, qreal opacity, bool usingFeather, bool useAA)
 {
     // The core of an eraser dab must erase completely; feather only softens the rim.

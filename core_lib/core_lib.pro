@@ -76,6 +76,7 @@ HEADERS +=  \
     src/structure/filemanager.h \
     src/tool/basetool.h \
     src/tool/brushtool.h \
+    src/tool/brushengine.h \
     src/tool/buckettool.h \
     src/tool/cameratool.h \
     src/tool/erasertool.h \
@@ -169,6 +170,7 @@ SOURCES +=  src/graphics/bitmap/bitmapimage.cpp \
     src/structure/filemanager.cpp \
     src/tool/basetool.cpp \
     src/tool/brushtool.cpp \
+    src/tool/brushengine.cpp \
     src/tool/buckettool.cpp \
     src/tool/cameratool.cpp \
     src/tool/erasertool.cpp \

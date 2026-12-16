@@ -124,6 +124,7 @@ HEADERS += \
     src/layerpanel.h \
     src/lassomodebar.h \
     src/brushpanel.h \
+    src/brushmanagerdialog.h \
     src/paintedicons.h \
     src/timeline.h \
     src/timelinecells.h \
@@ -186,6 +187,7 @@ SOURCES += \
     src/layerpanel.cpp \
     src/lassomodebar.cpp \
     src/brushpanel.cpp \
+    src/brushmanagerdialog.cpp \
     src/paintedicons.cpp \
     src/timeline.cpp \
     src/timelinecells.cpp \
