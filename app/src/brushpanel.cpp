@@ -111,7 +111,6 @@ void BrushPanel::initUI()
     setWidget(root);
 
     connect(mCategories, &QListWidget::currentRowChanged, this, &BrushPanel::onCategoryChanged);
-    connect(mPresets, &QListWidget::currentRowChanged, this, &BrushPanel::onPresetClicked);
     connect(mPresets, &QListWidget::itemClicked, this, [this](QListWidgetItem*) { onPresetClicked(mPresets->currentRow()); });
     connect(mSize, &QSlider::valueChanged, this, &BrushPanel::onSizeChanged);
     connect(mSoft, &QSlider::valueChanged, this, &BrushPanel::onSoftnessChanged);
@@ -129,7 +128,7 @@ void BrushPanel::initUI()
     connect(mFillColor, &QPushButton::clicked, this, &BrushPanel::pickFillColor);
     updateOutlineRow();
 
-    mCategories->setCurrentRow(0);
+    showActive();
 }
 
 void BrushPanel::fillCategories()
@@ -153,7 +152,7 @@ void BrushPanel::rebuildLibrary()
 {
     fillPresets();
     fillCategories();
-    onCategoryChanged(mCategories->currentRow());
+    showActive();
     updateOutlineRow();
 }
 
@@ -162,6 +161,43 @@ void BrushPanel::onLibraryActiveChanged(const QString& id)
     if (!id.isEmpty() && editor() && editor()->tools() && editor()->tools()->currentTool()->type() != BRUSH)
         editor()->tools()->setCurrentTool(BRUSH);
     updateOutlineRow();
+    showActive();
+}
+
+// Show the category list and the highlighted preset of the brush that is really in use.
+void BrushPanel::showActive()
+{
+    if (!mCategories || !mPresets || mCategories->count() == 0) return;
+    const BrushDef* act = BrushLibrary::instance()->active();
+    const bool brushTool = !editor() || !editor()->tools() || !editor()->tools()->currentTool() ||
+                           editor()->tools()->currentTool()->type() == BRUSH;
+    if (!brushTool)
+    {
+        // other tools keep the list as the user left it, but it must never be empty
+        if (mPresets->count() == 0) onCategoryChanged(qMax(0, mCategories->currentRow()));
+        return;
+    }
+    QString wantCat;
+    if (act) wantCat = act->category;
+    int row = mCategories->currentRow();
+    if (!wantCat.isEmpty())
+        for (int i = 0; i < mCategories->count(); ++i)
+            if (mCategories->item(i)->data(Qt::UserRole).toString() == wantCat) row = i;
+    if (row < 0) row = 0;
+    {
+        QSignalBlocker b(mCategories);
+        mCategories->setCurrentRow(row);
+    }
+    onCategoryChanged(row);
+    QSignalBlocker b2(mPresets);
+    mPresets->clearSelection();
+    mPresets->setCurrentRow(-1);
+    for (int i = 0; i < mShown.size(); ++i)
+    {
+        const Preset& q = mAll[mShown[i]];
+        const bool hit = act ? (q.brushId == act->id) : (q.brushId.isEmpty() && q.tool == BRUSH && q.name == mClassicName);
+        if (hit) { mPresets->setCurrentRow(i); mPresets->scrollToItem(mPresets->item(i)); }
+    }
 }
 
 void BrushPanel::updateOutlineRow()
@@ -200,6 +236,7 @@ void BrushPanel::updateUI()
         static bool connected = false;
         if (!connected) {
             connect(editor()->tools(), &ToolManager::toolChanged, this, &BrushPanel::syncFromTool);
+            connect(editor()->tools(), &ToolManager::toolChanged, this, [this](ToolType) { showActive(); });
             connected = true;
         }
     }
@@ -334,7 +371,8 @@ void BrushPanel::onPresetClicked(int row)
 {
     if (mSyncing || row < 0 || row >= mShown.size() || !editor()) return;
     const Preset& p = mAll[mShown[row]];
-    BrushLibrary::instance()->setActive(p.brushId);
+    // only a preset of the Brush tool changes which library brush is in use; Pen/Pencil/Eraser presets leave it alone
+    if (p.tool == BRUSH) { mClassicName = p.brushId.isEmpty() ? p.name : QString(); BrushLibrary::instance()->setActive(p.brushId); }
     editor()->tools()->setCurrentTool(p.tool);
     if (!p.brushId.isEmpty()) { syncFromTool(); return; }
     StrokeTool* st = strokeTool();

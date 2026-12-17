@@ -159,7 +159,7 @@ void PegBarAlignmentDialog::alignPegs()
     const QStringList bitmaplayers = getLayerList();
     if (bitmaplayers.isEmpty())
     {
-        QMessageBox::information(this, "Pencil2D",
+        QMessageBox::information(this, "penx2d",
                                  tr("No layers selected!", "PegBar Dialog error message"),
                                  QMessageBox::Ok);
         return;
@@ -169,7 +169,7 @@ void PegBarAlignmentDialog::alignPegs()
     Status result = PegBarAligner(mEditor, mEditor->select()->mySelectionRect().toAlignedRect()).align(bitmaplayers);
     if (!result.ok())
     {
-        QMessageBox::information(this, "Pencil2D",
+        QMessageBox::information(this, "penx2d",
                                  result.description(),
                                  QMessageBox::Ok);
         return;

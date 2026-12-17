@@ -96,7 +96,7 @@ void FilesPage::addPreset()
     {
         ErrorDialog errorDialog(st.title(),
                                 st.description().append(tr("<br><br>Error: your preset may not have saved successfully. "
-                                                           "If you believe that this error is an issue with Pencil2D, please create a new issue at:"
+                                                           "If you believe that this error is an issue with penx2d, please create a new issue at:"
                                                            "<br><a href='https://github.com/pencil2d/pencil/issues'>https://github.com/pencil2d/pencil/issues</a><br>"
                                                            "Please include the following details in your issue:")), st.details().html());
         errorDialog.exec();

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en-US</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pencil2D</string>
+	<string>penx2d</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -16,7 +16,7 @@
 			<key>CFBundleTypeIconFile</key>
 			<string>mac_pcl_icon.icns</string>
 			<key>CFBundleTypeName</key>
-			<string>Pencil2D Animation File</string>
+			<string>penx2d Animation File</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -34,7 +34,7 @@
 			<key>CFBundleTypeIconFile</key>
 			<string>mac_pclx_icon.icns</string>
 			<key>CFBundleTypeName</key>
-			<string>New Pencil2D Animation File</string>
+			<string>New penx2d Animation File</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -54,7 +54,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Pencil2D</string>
+	<string>penx2d</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -79,7 +79,7 @@
 				<string>public.xml</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>Pencil2D Animation File</string>
+			<string>penx2d Animation File</string>
 			<key>UTTypeIconFile</key>
 			<string>mac_pcl_icon.icns</string>
 			<key>UTTypeIdentifier</key>
@@ -98,7 +98,7 @@
 				<string>public.zip-archive</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>New Pencil2D Animation File</string>
+			<string>New penx2d Animation File</string>
 			<key>UTTypeIconFile</key>
 			<string>mac_pclx_icon.icns</string>
 			<key>UTTypeIdentifier</key>

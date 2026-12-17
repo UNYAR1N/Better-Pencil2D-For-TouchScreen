@@ -2,7 +2,7 @@
 <component type="desktop">
   <id>org.pencil2d.Pencil2D</id>
   <launchable type="desktop-id">org.pencil2d.Pencil2D.desktop</launchable>
-  <name>Pencil2D</name>
+  <name>penx2d</name>
   <branding>
     <color type="primary" scheme_preference="light">#81bdff</color>
     <color type="primary" scheme_preference="dark">#003d80</color>
@@ -15,7 +15,7 @@
   <summary>Create 2D animations with ease</summary>
   <description>
     <p>
-      Pencil2D is a 2D animation program that lets you easily create
+      penx2d (original by Pencil2D) is a 2D animation program that lets you easily create
       hand-drawn graphics using both bitmap and vector graphics.
     </p>
   </description>

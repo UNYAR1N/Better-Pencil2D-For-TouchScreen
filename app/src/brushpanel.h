@@ -44,6 +44,7 @@ private slots:
     void rebuildLibrary();
     void onLibraryActiveChanged(const QString& id);
     void updateOutlineRow();
+    void showActive();
     void openManager();
     void pickFillColor();
 
@@ -70,6 +71,7 @@ private:
     QPushButton* mFillColor = nullptr;
     QVector<Preset> mAll;
     QVector<int> mShown;       // indices into mAll for current category
+    QString mClassicName;      // last classic Brush-tool preset picked (when no library brush is active)
     bool mSyncing = false;
 };
 

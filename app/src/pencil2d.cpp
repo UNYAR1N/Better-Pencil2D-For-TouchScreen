@@ -51,7 +51,7 @@ Pencil2D::Pencil2D(int& argc, char** argv) :
     setOrganizationName("Pencil2D");
     setOrganizationDomain("pencil2d.org");
     setApplicationName("Pencil2D");
-    setApplicationDisplayName("Pencil2D");
+    setApplicationDisplayName("penx2d");
 
     // Set application version
     setApplicationVersion(APP_VERSION);
@@ -219,7 +219,7 @@ bool Pencil2D::isInstanceOpen()
     mProcessLock.reset(new QLockFile(appDir.absoluteFilePath("pencil2d-process.lock")));
     if (!mProcessLock->tryLock(10))
     {
-        QMessageBox::StandardButton clickedButton = QMessageBox::warning(nullptr, tr("Warning"), tr("An instance of Pencil2D is already open. Running multiple instances of Pencil2D simultaneously is not recommended and could potentially result in data loss and other unexpected behavior."), QMessageBox::Close | QMessageBox::Open, QMessageBox::Close);
+        QMessageBox::StandardButton clickedButton = QMessageBox::warning(nullptr, tr("Warning"), tr("An instance of penx2d is already open. Running multiple instances of penx2d simultaneously is not recommended and could potentially result in data loss and other unexpected behavior."), QMessageBox::Close | QMessageBox::Open, QMessageBox::Close);
         if (clickedButton != QMessageBox::Open)
         {
             return true;

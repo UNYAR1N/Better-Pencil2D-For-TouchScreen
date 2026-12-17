@@ -891,7 +891,7 @@
   </action>
   <action name="actionWebsite">
    <property name="text">
-    <string>Pencil2D Website</string>
+    <string>penx2d Website</string>
    </property>
   </action>
   <action name="actionReport_Bug">
@@ -924,12 +924,12 @@
   </action>
   <action name="actionForum">
    <property name="text">
-    <string>Pencil2D Forum</string>
+    <string>penx2d Forum</string>
    </property>
   </action>
   <action name="actionDiscord">
    <property name="text">
-    <string>Pencil2D Discord</string>
+    <string>penx2d Discord</string>
    </property>
   </action>
   <action name="actionZoom200">

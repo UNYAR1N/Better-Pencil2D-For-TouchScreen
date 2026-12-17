@@ -275,6 +275,7 @@ macx {
 }
 
 win32 {
+    TARGET = penx2d
     target.path = /
     visualelements.path = /
     visualelements.files = data/pencil2d.VisualElementsManifest.xml $$OUT_PWD\resources.pri

@@ -106,11 +106,11 @@ namespace {
     QString getWindowTitle() {
         QString version(APP_VERSION);
         if (version.startsWith("99.0.0")) {
-            return QString("[*]Pencil2D Nightly Build %1").arg(BUILD_DATE);
+            return QString("[*]penx2d Nightly Build %1").arg(BUILD_DATE);
         } else if (version == "0.0.0.0") {
-            return QString("[*]Pencil2D Development Build %1").arg(BUILD_DATE);
+            return QString("[*]penx2d Development Build %1").arg(BUILD_DATE);
         } else {
-            return QString("[*]Pencil2D %1").arg(APP_VERSION);
+            return QString("[*]penx2d %1").arg(APP_VERSION);
         }
     }
 }
@@ -297,7 +297,7 @@ void MainWindow2::createMenus()
         connect(darkThemeAction, &QAction::toggled, this, [this](bool dark) {
             Pencil2D::setDarkThemeSetting(dark);
             Pencil2D::applyTheme(dark);
-            QMessageBox::information(this, tr("Theme"), tr("The theme was changed. Restart Pencil2D so every icon matches."));
+            QMessageBox::information(this, tr("Theme"), tr("The theme was changed. Restart penx2d so every icon matches."));
         });
     }
 
@@ -889,7 +889,7 @@ bool MainWindow2::saveObject(QString strSavedFileName)
 
         ErrorDialog errorDialog(st.title(),
                                 st.description().append(tr("<br><br>An error has occurred and your file may not have saved successfully."
-                                                           "\nIf you believe that this error is an issue with Pencil2D, please create a new issue at:"
+                                                           "\nIf you believe that this error is an issue with penx2d, please create a new issue at:"
                                                            "<br><a href='https://github.com/pencil2d/pencil/issues'>https://github.com/pencil2d/pencil/issues</a><br>"
                                                            "Please be sure to include the following details in your issue:")), st.details().html());
         errorDialog.exec();
@@ -1709,7 +1709,7 @@ bool MainWindow2::checkForRecoverableProjects()
 bool MainWindow2::tryRecoverProject(const QString recoverPath)
 {
     QString caption = tr("Restore Project?");
-    QString text = tr("Pencil2D didn't close correctly. Would you like to restore the project?");
+    QString text = tr("penx2d didn't close correctly. Would you like to restore the project?");
 
     QMessageBox msgBox(this);
     hideQuestionMark(msgBox); // Must be before setDefaultButton
@@ -1747,7 +1747,7 @@ bool MainWindow2::startProjectRecovery(const QString recoverPath)
     {
         Q_ASSERT(o == nullptr);
         const QString title = tr("Recovery Failed.");
-        const QString text = tr("Sorry! Pencil2D is unable to restore your project");
+        const QString text = tr("Sorry! penx2d is unable to restore your project");
         QMessageBox::information(this, title, QString("<h4>%1</h4>%2").arg(title, text));
         return false;
     }

@@ -55,7 +55,7 @@ Remove-Item -Path "./Pencil2D/*.ilk"
 
 echo ">>> Deploying Qt libraries"
 
-& "windeployqt" @("Pencil2D/pencil2d.exe")
+& "windeployqt" @("Pencil2D/penx2d.exe")
 
 echo ">>> Copy OpenSSL DLLs"
 Copy-Item $libcrypto -Destination "./Pencil2D"

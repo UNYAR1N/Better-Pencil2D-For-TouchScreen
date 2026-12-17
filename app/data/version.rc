@@ -37,22 +37,22 @@ FILETYPE VFT_APP
     {
         BLOCK "000904B0"
         {
-            VALUE "ProductName", "Pencil2D"
+            VALUE "ProductName", "penx2d"
 #ifdef __GNUC__
             VALUE "ProductVersion", STRINGIFY(RC_APP_VERSION_STR)
 #else
             VALUE "ProductVersion", RC_APP_VERSION_STR
 #endif
-            VALUE "CompanyName", "The Pencil2D Team"
-            VALUE "LegalCopyright", "\xA9 The Pencil2D Team"
-            VALUE "FileDescription", "Pencil2D"
+            VALUE "CompanyName", "penx2d (original by Pencil2D)"
+            VALUE "LegalCopyright", "Original by The Pencil2D Team"
+            VALUE "FileDescription", "penx2d"
 #ifdef __GNUC__
             VALUE "FileVersion", STRINGIFY(RC_APP_VERSION_STR)
 #else
             VALUE "FileVersion", RC_APP_VERSION_STR
 #endif
-            VALUE "InternalName", "pencil2d"
-            VALUE "OriginalFilename", "pencil2d.exe"
+            VALUE "InternalName", "penx2d"
+            VALUE "OriginalFilename", "penx2d.exe"
 #if !defined(PENCIL2D_RELEASE_BUILD) && !defined(PENCIL2D_NIGHTLY_BUILD)
             VALUE "PrivateBuild", "Private Build"
 #endif

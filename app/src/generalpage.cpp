@@ -217,7 +217,7 @@ void GeneralPage::languageChanged(int i)
     if (newlangTr->load(locale, "pencil", "_", ":/i18n/"))
     {
         const QString title = newlangTr->translate(staticMetaObject.className(), "Restart Required");
-        const QString text = newlangTr->translate(staticMetaObject.className(), "The language change will take effect after a restart of Pencil2D");
+        const QString text = newlangTr->translate(staticMetaObject.className(), "The language change will take effect after a restart of penx2d");
         if (!title.isNull() && !text.isNull())
         {
             QMessageBox::warning(this, title, text);
@@ -228,7 +228,7 @@ void GeneralPage::languageChanged(int i)
     // Failed to retrieve translation in new language, fall back to current language
     QMessageBox::warning(this,
                          tr("Restart Required"),
-                         tr("The language change will take effect after a restart of Pencil2D"));
+                         tr("The language change will take effect after a restart of penx2d"));
 }
 
 void GeneralPage::backgroundChanged(QAbstractButton* button)

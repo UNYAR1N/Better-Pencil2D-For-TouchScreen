@@ -8,20 +8,20 @@
     <?error Unrecognized architecture ?>
   <?endif?>
   <?if $(Edition)="Release" ?>
-    <?define Name = "Pencil2D" ?>
-    <?define ExeName = "pencil2d" ?>
+    <?define Name = "penx2d" ?>
+    <?define ExeName = "penx2d" ?>
     <?define IdEditionSuffix = ".Release" ?>
     <?define UpgradeCode = "0E763ED3-AD30-4F27-A65C-B901D6F42AAD" ?>
   <?elseif $(Edition)="Nightly" ?>
-    <?define Name = "Pencil2D Nightly" ?>
-    <?define ExeName = "pencil2d-nightly" ?>
+    <?define Name = "penx2d Nightly" ?>
+    <?define ExeName = "penx2d-nightly" ?>
     <?define IdEditionSuffix = ".Nightly" ?>
     <?define Version = "0.0.$(NightlyBuildNumber)" ?>
     <?define UpgradeCode = "FBFFF5CD-656C-4B8E-90A0-A72017C0116A" ?>
   <?else?>
     <?error Unrecognized Edition $(Edition) ?>
   <?endif?>
-  <Package Name="$(Name)" Manufacturer="The Pencil2D Team"
+  <Package Name="$(Name)" Manufacturer="penx2d (original by Pencil2D)"
     UpgradeCode="$(UpgradeCode)"
     Language="0" Codepage="0" Version="$(Version)"
     InstallerVersion="500" ProductCode="$(ProductCode)" Scope="perUser">
@@ -50,7 +50,7 @@
 
     <Feature Id="Pencil2D" ConfigurableDirectory="INSTALLDIR">
       <Component Directory="INSTALLDIR">
-        <File Source="pencil2d.exe" Id="pencil2d.exe" Name="$(ExeName).exe" KeyPath="yes">
+        <File Source="penx2d.exe" Id="pencil2d.exe" Name="$(ExeName).exe" KeyPath="yes">
           <Shortcut Directory="ProgramMenuFolder" Name="$(Name)" Icon="pencil2d.exe" Advertise="yes">
             <ShortcutProperty Key="System.AppUserModel.ID" Value="Pencil2D.Pencil2D$(IdEditionSuffix)" />
           </Shortcut>

@@ -62,12 +62,20 @@ CheckUpdatesDialog::CheckUpdatesDialog()
     hButtonLayout->addWidget(mDownloadButton);
     hButtonLayout->addWidget(mCloseButton);
 
+    QLabel* creditLabel = new QLabel(QStringLiteral("original by pencil2d"));
+    creditLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    QFont creditFont = creditLabel->font();
+    creditFont.setPointSizeF(qMax<qreal>(7.0, creditFont.pointSizeF() * 0.85));
+    creditLabel->setFont(creditFont);
+    creditLabel->setEnabled(false);
+
     QVBoxLayout* vLayout = new QVBoxLayout;
     vLayout->addWidget(mTitleLabel);
     vLayout->addWidget(mDetailLabel);
     vLayout->addWidget(mProgressBar);
     vLayout->addSpacerItem(new QSpacerItem(20, 20, QSizePolicy::Minimum, QSizePolicy::Expanding));
     vLayout->addLayout(hButtonLayout);
+    vLayout->addWidget(creditLabel);
 
     QHBoxLayout* mainLayout = new QHBoxLayout;
     mainLayout->addWidget(logoLabel);
@@ -112,7 +120,7 @@ void CheckUpdatesDialog::regularBuildCheck()
 
 void CheckUpdatesDialog::nightlyBuildCheck()
 {
-    mTitleLabel->setText(tr("<b>You are using a Pencil2D nightly build</b>"));
+    mTitleLabel->setText(tr("<b>You are using a penx2d nightly build</b>"));
     mDetailLabel->setText(tr("Please go %1 here %2 to check new nightly builds.")
                           .arg("<a href=\"https://www.pencil2d.org/download/nightly/\">", "</a>"));
     mDetailLabel->setOpenExternalLinks(true);
@@ -178,15 +186,15 @@ void CheckUpdatesDialog::networkRequestFinished(QNetworkReply* reply)
     bool isNewVersionAvailable = compareVersion(APP_VERSION, latestVersionString);
     if (isNewVersionAvailable)
     {
-        mTitleLabel->setText(tr("<b>A new version of Pencil2D is available!</b>"));
-        mDetailLabel->setText(tr("Pencil2D %1 is now available -- you have %2. Would you like to download it?")
+        mTitleLabel->setText(tr("<b>A new version of penx2d is available!</b>"));
+        mDetailLabel->setText(tr("penx2d %1 is now available -- you have %2. Would you like to download it?")
                               .arg(latestVersionString, APP_VERSION));
         mProgressBar->hide();
         mDownloadButton->setEnabled(true);
     }
     else
     {
-        mTitleLabel->setText(tr("<b>Pencil2D is up to date</b>"));
+        mTitleLabel->setText(tr("<b>penx2d is up to date</b>"));
         mDetailLabel->setText(tr("Version %1").arg(APP_VERSION));
         mProgressBar->setRange(0, 1);
         mProgressBar->setValue(1);

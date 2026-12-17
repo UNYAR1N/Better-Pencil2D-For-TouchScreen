@@ -8,13 +8,13 @@
     <?error Unrecognized architecture ?>
   <?endif?>
   <?if $(Edition)="Release" ?>
-    <?define Name = "Pencil2D" ?>
-    <?define ExeName = "pencil2d" ?>
+    <?define Name = "penx2d" ?>
+    <?define ExeName = "penx2d" ?>
     <?define MsiName = "pencil2d-win$(WordSize)-$(Version)" ?>
     <?define UpgradeCode = "952DD85C-D065-45A7-BD8F-0A1DF29616B8" ?>
   <?elseif $(Edition)="Nightly" ?>
-    <?define Name = "Pencil2D Nightly" ?>
-    <?define ExeName = "pencil2d-nightly" ?>
+    <?define Name = "penx2d Nightly" ?>
+    <?define ExeName = "penx2d-nightly" ?>
     <?define MsiName = "pencil2d-win$(WordSize)-b$(NightlyBuildNumber)-$(NightlyBuildTimestamp)" ?>
     <?define Version = "0.0.$(NightlyBuildNumber)" ?>
     <?define UpgradeCode = "DB09026E-2975-43BA-BB2E-AACD1715B9C8" ?>
@@ -28,7 +28,7 @@
     DisableModify="button"
     IconSourceFile="pencil2d.ico"
     Name="$(Name)"
-    Manufacturer="The Pencil2D Team"
+    Manufacturer="penx2d (original by Pencil2D)"
     UpgradeCode="$(UpgradeCode)"
     Version="$(Version)"
     Condition="VersionNT &gt;= v6.1">

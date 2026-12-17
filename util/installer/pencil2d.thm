@@ -18,6 +18,7 @@
           <Text Condition="NightlyBuildNumber AND NightlyBuildTimestamp">#(loc.VersionNightly)</Text>
         </Label>
 
+        <Label Name="OriginalCredit" X="-20" Y="-44" Width="320" Height="17" HexStyle="00000002" FontId="Normal" DisablePrefix="yes">original by pencil2d</Label>
         <Page Name="Loading">
             <Label X="95" Y="235" Width="-95" Height="17" FontId="Normal" DisablePrefix="yes" Visible="no" Name="CheckingForUpdatesLabel" />
             <Progressbar Name="LoadingProgressbar" X="95" Y="257" Width="-95" Height="18" HexStyle="00000008" />
