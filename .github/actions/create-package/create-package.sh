@@ -139,7 +139,13 @@ create_package_windows() {
   find \( -name '*.pdb' -o -name '*.ilk' \) -delete
   echo "Deploy Qt libraries"
   # windeployqt lists some translation files that it doesn't actually copy, and the MSVC redistributable is handled by the bundle, so skip those
-  windeployqt --list relative Pencil2D/pencil2d.exe | grep -v '^translations\\qtbase_' | grep -v '^translations\\qtmultimedia_' | grep -v '^vc_' | harvest_files windeployqt > windeployqt.wxs
+  windeployqt --list relative Pencil2D/penx2d.exe | grep -v '^translations\\qtbase_' | grep -v '^translations\\qtmultimedia_' | grep -v '^vc_' | harvest_files windeployqt > windeployqt.wxs
+  echo "Make sure the MSVC redistributable is next to the application (the bundle installs it)"
+  local vcarch="x64"
+  if [ "${platform}" = "win32" ]; then vcarch="x86"; fi
+  if [ ! -f "Pencil2D/vc_redist.${vcarch}.exe" ]; then
+    curl -fsSL -o "Pencil2D/vc_redist.${vcarch}.exe" "https://aka.ms/vs/17/release/vc_redist.${vcarch}.exe"
+  fi
   echo "Copy OpenSSL DLLs"
   curl -fsSLO https://download.firedaemon.com/FireDaemon-OpenSSL/openssl-1.1.1w.zip
   "${WINDIR}\\System32\\tar" xf openssl-1.1.1w.zip
